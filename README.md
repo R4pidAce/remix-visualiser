@@ -5,6 +5,8 @@ download the result as an **MP3** (audio) or **MP4** (video of the visualiser).
 
 **Live at [remixvisualiser.com](https://remixvisualiser.com).**
 
+© 2026 Craig Dun. All rights reserved. The third-party libraries listed below keep their own licences.
+
 Everything runs in your own browser. Your music is never uploaded to the internet.
 
 ## Run it
