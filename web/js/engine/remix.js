@@ -1,13 +1,25 @@
 // Puts it together: the song plays through once, in its original order, with the style's speed,
 // drums, bass and effects laid on top. Nothing is cut up, repeated or moved.
-import { analyze } from './analyze.js';
+import { analyze, mono } from './analyze.js';
+import { findChords } from './chords.js';
 import { Filter, master, reverb, sidechain } from './effects.js';
+import { removeDrums } from './hpss.js';
+import { playJazz } from './jazz.js';
 import { resample, timeStretch } from './stretch.js';
 import { STYLES, autoStyle } from './styles.js';
 import { bassNote, drumKit, mixIn, random } from './synth.js';
 
-const GAINS = { kick: 0.75, feather: 0.22, snare: 0.5, clap: 0.5, hat: 0.2, openHat: 0.2, ride: 0.2, brush: 0.4 };
-const PANS = { hat: 0.25, openHat: -0.25, ride: 0.3 };
+const GAINS = { kick: 0.75, snare: 0.5, clap: 0.5, hat: 0.2, openHat: 0.2 };
+const PANS = { hat: 0.25, openHat: -0.25 };
+
+// Time of a (possibly fractional) beat number, given the time of every whole beat.
+function beatClock(beats) {
+  const last = beats.length - 1;
+  return (beat) => {
+    const i = Math.min(last - 1, Math.max(0, Math.floor(beat)));
+    return beats[i] + (beat - i) * (beats[i + 1] - beats[i]);
+  };
+}
 
 // Stereo copy with a steady loudness, so added drums sit at the same level on every song.
 function prepare(channels) {
@@ -90,7 +102,18 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const { speed } = settings;
 
   progress(0.35, 'Changing the speed');
-  const prepared = prepare(channels);
+  let prepared = prepare(channels);
+  if (style.jazz) {
+    progress(0.2, 'Taking out the old drums');
+    prepared = removeDrums(prepared);
+  }
+  // Piano and jazz bass need to know the chords; they're read from the song before it is changed.
+  let harmony = null;
+  if (style.jazz || settings.piano > 0) {
+    progress(0.3, 'Finding the chords');
+    harmony = findChords(mono(prepared), sampleRate, info.bars, beatClock(info.beats));
+  }
+  progress(0.4, 'Changing the speed');
   const source = settings.keepPitch
     ? timeStretch(prepared, speed, info.hits.map((t) => Math.round(t * sampleRate)))
     : resample(prepared, speed);
@@ -101,15 +124,16 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const music = stereo();
   const beatBus = stereo();
   source.forEach((x, ch) => music[ch].set(x.subarray(0, total)));
+  if (style.jazz) {
+    // Make room under the song for the upright bass, and let the band be heard.
+    new Filter(sampleRate).sweep(music, 'highpass', 140, 140, 0.7);
+    for (const x of music) for (let i = 0; i < total; i++) x[i] *= 0.72;
+  }
 
-  progress(0.65, 'Adding drums and bass');
+  progress(0.65, style.jazz ? 'Bringing in the band' : 'Adding drums and bass');
   const beats = info.beats.map((t) => t / speed);
-  const last = beats.length - 1;
   // Time of a (possibly fractional) beat number, following the song's own beats.
-  const timeOf = (beat) => {
-    const i = Math.min(last - 1, Math.max(0, Math.floor(beat)));
-    return beats[i] + (beat - i) * (beats[i + 1] - beats[i]);
-  };
+  const timeOf = beatClock(beats);
   const at = (beat) => Math.round(timeOf(beat) * sampleRate);
   const kit = drumKit(sampleRate);
   const rnd = random(info.bars.length + 1);
@@ -134,27 +158,15 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const lowest = (note) => note + (note < 4 ? 12 : 0);
   // Shifted along with the pitch of tape-style speed changes.
   const bassFreq = (semitones) => 32.703 * 2 ** (semitones / 12) * pitch;
-  let root = null; // the latest bar with a clear bass note
-  const plucks = new Map();
+  const band = (parts) => playJazz({
+    sampleRate, bars: info.bars, ...harmony, levels, timeOf, songLength, factor, pitch, room: music, dry: beatBus, ...parts,
+  });
 
-  // Jazz walking bass: root, fifth, octave, then a half step into the next bar's root.
-  const walk = (bar, k) => {
-    const next = info.bars[k + 1]?.clear ? info.bars[k + 1].note : root;
-    const line = [lowest(root), lowest(root) + 7, lowest(root) + 12, lowest(next) - 1];
-    const count = 4 * factor;
-    const seconds = Math.max(0.15, ((timeOf(bar.beat + 4) - timeOf(bar.beat)) / count) * 0.95);
-    for (let i = 0; i < count; i++) {
-      const semitones = i === count - 1 ? line[3] : line[i % 3];
-      const beat = bar.beat + i / factor;
-      const pos = at(beat);
-      if (beat < 0 || pos < 0 || pos >= songLength) continue;
-      const key = `${semitones}:${seconds.toFixed(2)}`;
-      if (!plucks.has(key)) plucks.set(key, bassNote(sampleRate, bassFreq(semitones), seconds, false));
-      mixIn(beatBus, plucks.get(key), pos, 0.34 * settings.bass);
-    }
-  };
+  // Jazz replaces the drum patterns and bass with its own band.
+  if (style.jazz) band({ drums: settings.drums, bass: settings.bass, piano: settings.piano });
+  else if (settings.piano > 0) band({ drums: 0, bass: 0, piano: settings.piano });
 
-  info.bars.forEach((bar, k) => {
+  (style.jazz ? [] : info.bars).forEach((bar, k) => {
     const level = levels[k];
     if (level === 'none') return;
     const hitAt = (beat, fn) => {
@@ -196,10 +208,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
 
     // Bass only joins the louder parts, following each bar's note. It sits with the drums, outside the
     // pumping and reverb, so that every note starts cleanly on time.
-    if (bar.clear) root = bar.note;
-    if (style.walking) {
-      if (settings.bass > 0 && root !== null) walk(bar, k);
-    } else if (level === 'full' && settings.bass > 0 && bar.clear) {
+    if (level === 'full' && settings.bass > 0 && bar.clear) {
       const seconds = (style.bassLength / factor) * Math.max(0.2, timeOf(bar.beat + 4) - timeOf(bar.beat));
       const note = bassNote(sampleRate, bassFreq(lowest(bar.note)), seconds, style.longBass);
       const addBass = (pos) => mixIn(beatBus, note, pos, 0.3 * settings.bass);
@@ -260,6 +269,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
     kickTimes,
     followed,
     drumSpeed,
+    key: harmony?.key ?? null,
     sections,
     duration: total / sampleRate,
   };

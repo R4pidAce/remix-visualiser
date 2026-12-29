@@ -48,6 +48,9 @@ Pick a style (**Auto**, Club Banger, Drum & Bass, Trap, Lo-fi Chill, Nightcore, 
 then fine-tune it with the **Choose how it sounds** sliders. Changes take a few seconds and playback
 carries on from the same spot.
 
+**Jazz** takes most of the original drums out, finds the song's key and chords, and plays them with a
+trio: brushes and ride cymbal with swing, a walking upright bass and electric piano chords.
+
 ## Playlist
 
 Every song you remix is added to **Your playlist** on the right (below the player on phones), with its

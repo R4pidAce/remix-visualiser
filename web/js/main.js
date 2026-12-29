@@ -168,7 +168,10 @@ function finish(result) {
   const drums = track.settings.followSong && !track.followed && STYLES[track.style].follow
     ? ` No steady drum beat found, so the drums play a ${track.drumSpeed === 'half' ? 'half-time' : 'steady'} beat in time with your song.`
     : '';
-  $('info').textContent = `Your song is ${feel}, about ${original} BPM. ${auto}${track.styleName} at ${now}, ${clock(track.duration)} long.${drums}`;
+  const key = track.key
+    ? ` The song is in ${['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'][track.key.root]} ${track.key.minor ? 'minor' : 'major'}, and the piano follows its chords.`
+    : '';
+  $('info').textContent = `Your song is ${feel}, about ${original} BPM. ${auto}${track.styleName} at ${now}, ${clock(track.duration)} long.${drums}${key}`;
   showSettings(track.settings);
   enable(true);
   if (resume) player.play();
