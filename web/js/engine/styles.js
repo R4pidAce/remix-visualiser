@@ -70,6 +70,16 @@ export const STYLES = {
     drumGain: 0.7, bass: 'x.......x.......', bassLength: 0.35,
     defaults: () => settings({ speed: 0.82, keepPitch: false, drums: 0, bass: 0, reverb: 0.75, muffle: 0.35 }),
   },
+  // Jazz keeps its own swinging pattern (it has no `follow`), with a bass line that walks under your song.
+  jazz: {
+    name: 'Jazz', blurb: 'Swinging ride, brushes and a walking bass',
+    span: bar, swing: 0.4, walking: true,
+    drums: {
+      full: { ride: 'x...x.x.x...x.x.', hat: '....x.......x...', brush: '....x.......x...', feather: 'x...x...x...x...' },
+      light: { ride: 'x...x.x.x...x.x.', hat: '....x.......x...' },
+    },
+    defaults: () => settings({ followSong: false, bass: 0.85, reverb: 0.28, muffle: 0.15, crackle: true }),
+  },
 };
 
 /** Auto suits the style to how fast the song is (and always keeps the song's own speed). */

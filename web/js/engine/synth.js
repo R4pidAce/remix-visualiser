@@ -53,7 +53,15 @@ export function drumKit(sampleRate) {
   const hat = render(sampleRate, 0.07, (t) => h3(1) * Math.exp(-t * 80));
   const h4 = bright();
   const openHat = render(sampleRate, 0.3, (t) => h4(1) * Math.exp(-t * 12));
-  return { kick, snare, clap, hat, openHat };
+  // Jazz sounds: a shimmering ride cymbal and a soft brush swept across the snare.
+  const h5 = bright();
+  const ride = render(sampleRate, 1.2, (t) => {
+    const ping = [2870, 3960, 5230, 7410].reduce((sum, f) => sum + Math.sin(TAU * f * t), 0);
+    return (ping * 0.12 + h5(1) * 0.35) * Math.exp(-t * 3.5) * Math.min(1, t * 900);
+  });
+  const h6 = bright();
+  const brush = render(sampleRate, 0.35, (t) => h6(0.7) * Math.min(1, t * 30) * Math.exp(-t * 11));
+  return { kick, feather: kick, snare, clap, hat, openHat, ride, brush };
 }
 
 /** One bass note. `long` gives a sliding, slowly fading 808; otherwise a short round pluck. */

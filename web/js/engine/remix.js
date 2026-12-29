@@ -6,8 +6,8 @@ import { resample, timeStretch } from './stretch.js';
 import { STYLES, autoStyle } from './styles.js';
 import { bassNote, drumKit, mixIn, random } from './synth.js';
 
-const GAINS = { kick: 0.75, snare: 0.5, clap: 0.5, hat: 0.2, openHat: 0.2 };
-const PANS = { hat: 0.25, openHat: -0.25 };
+const GAINS = { kick: 0.75, feather: 0.22, snare: 0.5, clap: 0.5, hat: 0.2, openHat: 0.2, ride: 0.2, brush: 0.4 };
+const PANS = { hat: 0.25, openHat: -0.25, ride: 0.3 };
 
 // Stereo copy with a steady loudness, so added drums sit at the same level on every song.
 function prepare(channels) {
@@ -117,7 +117,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const kickTimes = [];
   const levels = intensity(info.bars);
   const kickBeats = songKicks(info);
-  const followed = settings.followSong && steadyKicks(info.bars, kickBeats);
+  const followed = !!style.follow && settings.followSong && steadyKicks(info.bars, kickBeats);
   // A quick song without clear drums usually feels half as fast as it counts.
   const drumSpeed = DRUM_SPEEDS[settings.drumSpeed] ? settings.drumSpeed : (!followed && info.bpm >= 135 ? 'half' : 'normal');
   const { factor, back } = DRUM_SPEEDS[drumSpeed];
@@ -128,6 +128,30 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
     if (time === undefined) return false;
     const exact = time + (beat % 1) * ((info.beats[Math.floor(beat) + 1] ?? time) - time);
     return info.hits.some((t) => Math.abs(t - exact) < 0.06);
+  };
+
+  // Notes are counted in semitones from the lowest C, kept between a low E and the D# above it.
+  const lowest = (note) => note + (note < 4 ? 12 : 0);
+  // Shifted along with the pitch of tape-style speed changes.
+  const bassFreq = (semitones) => 32.703 * 2 ** (semitones / 12) * pitch;
+  let root = null; // the latest bar with a clear bass note
+  const plucks = new Map();
+
+  // Jazz walking bass: root, fifth, octave, then a half step into the next bar's root.
+  const walk = (bar, k) => {
+    const next = info.bars[k + 1]?.clear ? info.bars[k + 1].note : root;
+    const line = [lowest(root), lowest(root) + 7, lowest(root) + 12, lowest(next) - 1];
+    const count = 4 * factor;
+    const seconds = Math.max(0.15, ((timeOf(bar.beat + 4) - timeOf(bar.beat)) / count) * 0.95);
+    for (let i = 0; i < count; i++) {
+      const semitones = i === count - 1 ? line[3] : line[i % 3];
+      const beat = bar.beat + i / factor;
+      const pos = at(beat);
+      if (beat < 0 || pos < 0 || pos >= songLength) continue;
+      const key = `${semitones}:${seconds.toFixed(2)}`;
+      if (!plucks.has(key)) plucks.set(key, bassNote(sampleRate, bassFreq(semitones), seconds, false));
+      mixIn(beatBus, plucks.get(key), pos, 0.34 * settings.bass);
+    }
   };
 
   info.bars.forEach((bar, k) => {
@@ -142,7 +166,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
       const offset = (((k * 4) % beats) + beats) % beats;
       for (let s = 0; s < pattern.length; s++) {
         if (pattern[s] !== 'x') continue;
-        const swing = style.swing && pattern.length === 16 && s % 4 === 2 ? style.swing / 4 : 0;
+        const swing = style.swing && pattern.length === 16 && s % 4 === 2 ? style.swing / 4 / factor : 0;
         for (let b = (s * beats) / pattern.length - offset; b < 4; b += beats) {
           if (b >= 0) hitAt(bar.beat + b + swing, fn);
         }
@@ -172,11 +196,12 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
 
     // Bass only joins the louder parts, following each bar's note. It sits with the drums, outside the
     // pumping and reverb, so that every note starts cleanly on time.
-    if (level === 'full' && settings.bass > 0 && bar.clear) {
-      // Two octaves below middle C, shifted along with the pitch of tape-style speed changes.
-      const freq = 32.703 * 2 ** (bar.note / 12) * pitch * (bar.note < 4 ? 2 : 1);
+    if (bar.clear) root = bar.note;
+    if (style.walking) {
+      if (settings.bass > 0 && root !== null) walk(bar, k);
+    } else if (level === 'full' && settings.bass > 0 && bar.clear) {
       const seconds = (style.bassLength / factor) * Math.max(0.2, timeOf(bar.beat + 4) - timeOf(bar.beat));
-      const note = bassNote(sampleRate, freq, seconds, style.longBass);
+      const note = bassNote(sampleRate, bassFreq(lowest(bar.note)), seconds, style.longBass);
       const addBass = (pos) => mixIn(beatBus, note, pos, 0.3 * settings.bass);
       if (followed) for (const beat of kicks) hitAt(beat, addBass);
       else play(style.bass, span, addBass);
