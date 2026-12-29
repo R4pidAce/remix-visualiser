@@ -374,6 +374,7 @@ $('resetSound').addEventListener('click', () => {
 if (!onThisPc) {
   $('dropPhone').hidden = true;
   $('dropComputer').textContent = '♫ Choose a song';
+  $('dropHint').textContent = 'or pick one from your device';
 }
 
 buildStyles();

@@ -3,7 +3,9 @@
 Upload a song and the app remixes it automatically, shows it on a live visualiser and lets you
 download the result as an **MP3** (audio) or **MP4** (video of the visualiser).
 
-Everything runs on your own computer. Your music is never uploaded to the internet.
+**Live at [remixvisualiser.com](https://remixvisualiser.com).**
+
+Everything runs in your own browser. Your music is never uploaded to the internet.
 
 ## Run it
 
@@ -15,7 +17,7 @@ You need [Node.js](https://nodejs.org) and a recent Chrome or Edge (needed for M
 ## Put it online
 
 The app is a plain website (everything runs in the visitor's browser), so it can be hosted anywhere.
-With Cloudflare: set your domain in `wrangler.toml`, then run `npx wrangler deploy` in this folder.
+With Cloudflare: run `npx wrangler deploy` in this folder (the domains are listed in `wrangler.toml`).
 On the website, visitors choose songs straight from their device; "send from your phone" is only
 for running it on your own PC.
 
