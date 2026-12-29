@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Remix Visualiser</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23120a2a'/%3E%3Cpath d='M6 20v-8M11 25V7M16 21V11M21 27V5M26 19v-6' stroke='%23ff3ea5' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="importmap">{ "imports": { "mediabunny": "./vendor/mediabunny.min.mjs" } }</script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>REMIX <span>VISUALISER</span></h1>
+    <p>Upload a song. Get a remix. Download it. Everything happens on your computer.</p>
+  </header>
+
+  <main>
+    <section class="stage" id="stage">
+      <canvas id="screen" width="1920" height="1080" aria-label="Audio visualiser"></canvas>
+
+      <div class="drop" id="drop">
+        <span class="drop-icon">♫</span>
+        <b>Drop a song here</b>
+        <span>or choose where it's coming from</span>
+        <div class="choices">
+          <button type="button" class="choice" id="dropComputer">💻 My computer</button>
+          <button type="button" class="choice" id="dropPhone">📱 My phone</button>
+        </div>
+        <small>MP3, WAV, M4A, FLAC or OGG</small>
+      </div>
+
+      <div class="busy" id="busy" hidden>
+        <div class="spinner"></div>
+        <b id="busyText">Reading your song</b>
+        <div class="bar"><i id="busyBar"></i></div>
+      </div>
+    </section>
+
+    <p class="error" id="error" role="alert" hidden></p>
+
+    <section class="transport" id="transport">
+      <button id="play" class="round" disabled aria-label="Play">▶</button>
+      <span id="now">0:00</span>
+      <div class="seek">
+        <input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="Position">
+      </div>
+      <span id="total">0:00</span>
+      <button type="button" class="change" id="full" aria-label="Full screen" title="Full screen">⛶</button>
+      <button type="button" class="change" id="newSong">New song</button>
+    </section>
+
+    <section class="panel">
+      <h2>Remix style</h2>
+      <div class="styles" id="styles"></div>
+      <p class="info" id="info">Pick a style now, or leave it on Auto and the app chooses one to suit your song.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Choose how it sounds</h2>
+      <fieldset class="controls" id="controls" disabled>
+        <label><span>Speed <output></output></span><input type="range" data-setting="speed" min="70" max="140" value="100"></label>
+        <label><span>Added drums <output></output></span><input type="range" data-setting="drums" min="0" max="150" value="100"></label>
+        <label><span>Added bass <output></output></span><input type="range" data-setting="bass" min="0" max="150" value="70"></label>
+        <label><span>Reverb (echo) <output></output></span><input type="range" data-setting="reverb" min="0" max="100" value="10"></label>
+        <label><span>Pumping <output></output></span><input type="range" data-setting="pump" min="0" max="100" value="0"></label>
+        <label><span>Muffled <output></output></span><input type="range" data-setting="muffle" min="0" max="100" value="0"></label>
+        <label class="wide pick">Drum speed
+          <select data-setting="drumSpeed">
+            <option value="auto">Automatic</option>
+            <option value="half">Half time (slower)</option>
+            <option value="normal">Normal</option>
+            <option value="double">Double time (faster)</option>
+          </select>
+        </label>
+        <label class="check wide"><input type="checkbox" data-setting="followSong" checked> Copy the song's own drum rhythm (when it has a steady one)</label>
+        <label class="check"><input type="checkbox" data-setting="keepPitch" checked> Keep the singer's voice pitch when changing speed</label>
+        <label class="check"><input type="checkbox" data-setting="crackle"> Vinyl crackle</label>
+        <button type="button" id="resetSound">Reset to style</button>
+      </fieldset>
+      <p class="info">The app reads your song's tempo and beats first, and everything is added on top of them. Your song always plays from start to finish in its original order.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Download your remix</h2>
+      <div class="downloads">
+        <button id="mp3" class="primary" disabled><b>Download MP3</b><span>Audio only</span></button>
+        <button id="mp4" class="primary alt" disabled><b>Download MP4</b><span>Video with the visualiser</span></button>
+      </div>
+      <div class="export" id="export" hidden>
+        <b id="exportText"></b>
+        <div class="bar"><i id="exportBar"></i></div>
+        <button id="cancel">Cancel</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>Only share remixes of music you have the rights to.</footer>
+
+  <input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" hidden>
+
+  <dialog id="source" aria-labelledby="sourceTitle">
+    <h2 id="sourceTitle">Upload a new song</h2>
+    <div class="choices" id="sourceChoices">
+      <button type="button" class="choice" id="fromComputer">💻 From this computer</button>
+      <button type="button" class="choice" id="fromPhone">📱 From your phone</button>
+    </div>
+    <div class="phone" id="phonePanel" hidden>
+      <div class="qr" id="qr"></div>
+      <p id="phoneStatus" role="status"></p>
+      <p class="link" id="phoneLink"></p>
+      <p class="hint">Your phone needs to be on the same Wi-Fi as this computer. If Windows asks about Node.js, click Allow.</p>
+    </div>
+    <button type="button" id="closeSource">Close</button>
+  </dialog>
+</body>
+</html>

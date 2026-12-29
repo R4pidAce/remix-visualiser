@@ -1,0 +1,381 @@
+import { STYLES } from './engine/styles.js';
+import { exportMp3, exportMp4 } from './export.js';
+import { qrSvg, receiveFromPhone } from './phone-upload.js';
+import { Player } from './player.js';
+import { Visualizer } from './visualizer.js';
+
+const $ = (id) => document.getElementById(id);
+const RATE = 44100;
+const MAX_MINUTES = 10;
+const onThisPc = ['localhost', '127.0.0.1'].includes(location.hostname);
+
+const screen = $('screen').getContext('2d', { alpha: false });
+const visual = new Visualizer();
+const player = new Player(() => {
+  updatePlayButton();
+  for (const id of ['mp3', 'mp4']) {
+    $(id).classList.remove('ready');
+    void $(id).offsetWidth;
+    $(id).classList.add('ready');
+  }
+  $('info').textContent = 'Your remix has finished. Download it below as MP3 or MP4, or try another style.';
+});
+
+let song = null; // decoded upload: { name, channels, sampleRate }
+let track = null; // finished remix
+let worker = null;
+let wanted = 'auto';
+let custom = {}; // sound settings the user has changed from the style's own
+let exporting = null;
+let loads = 0;
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function showError(message) {
+  $('error').textContent = message;
+  $('error').hidden = !message;
+}
+
+function busy(text, value) {
+  $('busy').hidden = text === null;
+  if (text === null) return;
+  $('busyText').textContent = text;
+  $('busyBar').style.width = `${value * 100}%`;
+}
+
+function updatePlayButton() {
+  $('play').textContent = player.playing ? '❚❚' : '▶';
+  $('play').setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
+}
+
+function enable(ready) {
+  $('play').disabled = $('seek').disabled = !ready;
+  $('mp3').disabled = $('mp4').disabled = !ready || !!exporting || !!worker;
+  $('controls').disabled = !song;
+}
+
+function reset() {
+  worker?.terminate();
+  worker = null;
+  exporting?.abort();
+  player.unload();
+  track = null;
+  visual.setTrack(null);
+  $('total').textContent = '0:00';
+  enable(false);
+  updatePlayButton();
+}
+
+// The file name without its ending or video-site clutter such as "(Official Video)" or ", Full HD".
+function cleanTitle(fileName) {
+  const name = fileName.replace(/\.[^.]+$/, '');
+  const cleaned = name
+    .replace(/\s*[([][^)\]]*\b(video|hd|4k|remaster\w*|official|upscaled|lyrics?|audio)\b[^)\]]*[)\]]/gi, '')
+    .replace(/[,|]\s*(full\s+)?(hd|4k)\b.*$/i, '')
+    .trim();
+  return cleaned || name;
+}
+
+async function load(file) {
+  if (!file) return;
+  const mine = ++loads;
+  showError('');
+  song = null;
+  reset();
+  $('drop').hidden = true;
+  busy('Reading your song', 0.02);
+  try {
+    const data = await file.arrayBuffer();
+    let audio;
+    try {
+      audio = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(data);
+    } catch {
+      throw new Error(`"${file.name}" could not be read. Please choose an MP3, WAV, M4A, FLAC or OGG file.`);
+    }
+    if (mine !== loads) return;
+    if (audio.duration > MAX_MINUTES * 60) throw new Error(`Please choose a song shorter than ${MAX_MINUTES} minutes.`);
+    const channels = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, ch) => audio.getChannelData(ch).slice());
+    song = { name: cleanTitle(file.name), channels, sampleRate: audio.sampleRate };
+    custom = {};
+    startRemix();
+  } catch (err) {
+    if (mine !== loads) return;
+    busy(null);
+    $('drop').hidden = false;
+    showError(err.message);
+  }
+}
+
+// Builds the remix. If this song is already remixed, the old version keeps playing until the new one is ready.
+function startRemix() {
+  worker?.terminate();
+  showError('');
+  $('drop').hidden = true;
+  if (track) $('info').textContent = 'Updating the sound…';
+  else busy('Listening for the beat', 0.04);
+  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  enable(!!track);
+  const fail = (message) => {
+    worker.terminate();
+    worker = null;
+    busy(null);
+    $('drop').hidden = !!track;
+    enable(!!track);
+    showError(message);
+  };
+  worker.onmessage = ({ data }) => {
+    if (data.type === 'progress') {
+      if (!track) busy(data.text, data.value);
+    } else if (data.type === 'error') fail(data.message);
+    else finish(data.result);
+  };
+  worker.onerror = () => fail('Something went wrong while remixing. Please try another file.');
+  worker.postMessage({ song: { channels: song.channels, sampleRate: song.sampleRate }, style: wanted, settings: custom });
+}
+
+function finish(result) {
+  worker.terminate();
+  worker = null;
+  busy(null);
+  const update = !!track;
+  // The same moment of the song in the new version, allowing for a change of speed.
+  const position = update ? (player.time * track.settings.speed) / result.settings.speed : 0;
+  const resume = update ? player.playing : true;
+  track = { ...result, title: song.name };
+  visual.setTrack(track);
+  player.load(track.channels, track.sampleRate);
+  player.seek(position);
+  $('total').textContent = clock(track.duration);
+  const auto = wanted === 'auto' ? 'Auto picked ' : '';
+  const original = Math.round(track.originalBpm);
+  const feel = original < 95 ? 'slow' : original < 125 ? 'medium' : 'fast';
+  const now = Math.round(track.bpm) === original ? 'the same speed' : `${Math.round(track.bpm)} BPM`;
+  const drums = track.settings.followSong && !track.followed
+    ? ` No steady drum beat found, so the drums play a ${track.drumSpeed === 'half' ? 'half-time' : 'steady'} beat in time with your song.`
+    : '';
+  $('info').textContent = `Your song is ${feel}, about ${original} BPM. ${auto}${track.styleName} at ${now}, ${clock(track.duration)} long.${drums}`;
+  showSettings(track.settings);
+  enable(true);
+  if (resume) player.play();
+  updatePlayButton();
+}
+
+const controls = () => $('controls').querySelectorAll('[data-setting]');
+
+function labelSlider(input) {
+  const output = input.closest('label').querySelector('output');
+  if (!output) return;
+  if (input.dataset.setting === 'speed') {
+    // Speed is shown against the song's own tempo.
+    const bpm = track ? ` · ${Math.round((track.originalBpm * input.value) / 100)} BPM` : '';
+    output.textContent = `${input.value === '100' ? 'Original' : `${input.value}%`}${bpm}`;
+  } else {
+    output.textContent = input.value === '0' ? 'Off' : `${input.value}%`;
+  }
+}
+
+// Sliders show percentages; the engine uses fractions.
+function showSettings(values) {
+  for (const input of controls()) {
+    const value = values[input.dataset.setting];
+    if (input.type === 'checkbox') input.checked = value;
+    else if (input.type === 'range') {
+      input.value = Math.round(value * 100);
+      labelSlider(input);
+    } else input.value = value;
+  }
+}
+
+function readSettings() {
+  return Object.fromEntries([...controls()].map((input) => {
+    const value = input.type === 'checkbox' ? input.checked : input.type === 'range' ? input.value / 100 : input.value;
+    return [input.dataset.setting, value];
+  }));
+}
+
+function buildStyles() {
+  const options = { auto: { name: 'Auto', blurb: 'Chooses the style that suits your song' }, ...STYLES };
+  $('styles').replaceChildren(...Object.entries(options).map(([id, style]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.style = id;
+    button.setAttribute('aria-pressed', String(id === wanted));
+    const name = document.createElement('b');
+    name.textContent = style.name;
+    const blurb = document.createElement('span');
+    blurb.textContent = style.blurb;
+    button.append(name, blurb);
+    button.addEventListener('click', () => {
+      if (id === wanted) return;
+      wanted = id;
+      custom = {};
+      for (const b of $('styles').children) b.setAttribute('aria-pressed', String(b === button));
+      if (song) startRemix();
+    });
+    return button;
+  }));
+}
+
+async function download(kind) {
+  const current = track;
+  const controller = new AbortController();
+  exporting = controller;
+  enable(true);
+  showError('');
+  $('export').hidden = false;
+  const label = kind === 'mp3' ? 'Making your MP3' : 'Making your video (this takes a little while)';
+  const progress = (value) => {
+    $('exportText').textContent = `${label}: ${Math.round(value * 100)}%`;
+    $('exportBar').style.width = `${value * 100}%`;
+  };
+  progress(0);
+  try {
+    const make = kind === 'mp3' ? exportMp3 : exportMp4;
+    const blob = await make(current, progress, controller.signal);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `${current.title} (${current.styleName} remix).${kind}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    $('info').textContent = `Saved "${link.download}" to your Downloads folder.`;
+  } catch (err) {
+    if (err.name !== 'AbortError') showError(`The ${kind.toUpperCase()} could not be made: ${err.message}`);
+  }
+  exporting = null;
+  $('export').hidden = true;
+  enable(!!track);
+}
+
+function togglePlay() {
+  if (player.playing) player.pause();
+  else player.play();
+  updatePlayButton();
+}
+
+let frameTime = 16;
+let lastFrame = performance.now();
+
+function frame() {
+  const t = track ? player.time : performance.now() / 1000;
+  visual.draw(screen, t);
+  // On a slower graphics card, draw fewer pixels on screen to stay smooth (downloads are not affected).
+  const now = performance.now();
+  if (!document.hidden) frameTime = frameTime * 0.96 + Math.min(100, now - lastFrame) * 0.04;
+  lastFrame = now;
+  if (frameTime > 28 && screen.canvas.height > 540) {
+    const height = screen.canvas.height > 720 ? 720 : 540;
+    screen.canvas.width = (height * 16) / 9;
+    screen.canvas.height = height;
+    frameTime = 16;
+  }
+  if (track) {
+    $('now').textContent = clock(t);
+    if (document.activeElement !== $('seek') || player.playing) $('seek').value = (t / track.duration) * 1000;
+  } else {
+    $('now').textContent = '0:00';
+    $('seek').value = 0;
+  }
+  requestAnimationFrame(frame);
+}
+
+let stopPhone = null;
+
+function showSource(phone) {
+  stopPhone?.();
+  stopPhone = null;
+  $('sourceChoices').hidden = phone;
+  $('phonePanel').hidden = !phone;
+  if (!$('source').open) $('source').showModal();
+  if (!phone) return;
+  $('qr').replaceChildren();
+  $('phoneLink').textContent = '';
+  $('phoneStatus').textContent = 'Making your code…';
+  stopPhone = receiveFromPhone({
+    onLink: (url) => {
+      $('qr').innerHTML = qrSvg(url);
+      $('phoneLink').textContent = url;
+      $('phoneStatus').textContent = 'Scan this with your phone camera, then choose a song.';
+    },
+    onFile: (file) => {
+      $('source').close();
+      load(file);
+    },
+    onError: (message) => {
+      $('qr').replaceChildren();
+      $('phoneLink').textContent = '';
+      $('phoneStatus').textContent = message;
+    },
+  });
+}
+
+function chooseFromComputer() {
+  if ($('source').open) $('source').close();
+  $('file').click();
+}
+
+$('file').addEventListener('change', (e) => {
+  load(e.target.files[0]);
+  e.target.value = '';
+});
+$('newSong').addEventListener('click', () => (onThisPc ? showSource(false) : chooseFromComputer()));
+$('dropComputer').addEventListener('click', chooseFromComputer);
+$('fromComputer').addEventListener('click', chooseFromComputer);
+$('dropPhone').addEventListener('click', () => showSource(true));
+$('fromPhone').addEventListener('click', () => showSource(true));
+$('closeSource').addEventListener('click', () => $('source').close());
+$('source').addEventListener('close', () => {
+  // The close event arrives late, so ignore it if the dialog has been opened again meanwhile.
+  if ($('source').open) return;
+  stopPhone?.();
+  stopPhone = null;
+});
+for (const type of ['dragover', 'dragleave', 'drop']) {
+  window.addEventListener(type, (e) => {
+    e.preventDefault();
+    $('drop').classList.toggle('over', type === 'dragover');
+    if (type === 'drop') {
+      if ($('source').open) $('source').close();
+      load(e.dataTransfer.files[0]);
+    }
+  });
+}
+$('play').addEventListener('click', togglePlay);
+$('seek').addEventListener('input', (e) => track && player.seek((e.target.value / 1000) * track.duration));
+$('screen').addEventListener('click', () => track && togglePlay());
+const fullScreen = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else $('stage').requestFullscreen();
+};
+$('full').addEventListener('click', fullScreen);
+$('screen').addEventListener('dblclick', fullScreen);
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && track && !e.target.closest('button, input, label')) {
+    e.preventDefault();
+    togglePlay();
+  }
+});
+$('mp3').addEventListener('click', () => download('mp3'));
+$('mp4').addEventListener('click', () => download('mp4'));
+$('cancel').addEventListener('click', () => exporting?.abort());
+for (const input of controls()) {
+  input.addEventListener('input', () => input.type === 'range' && labelSlider(input));
+  input.addEventListener('change', () => {
+    // Only what was touched replaces the style's settings.
+    custom[input.dataset.setting] = readSettings()[input.dataset.setting];
+    startRemix();
+  });
+}
+$('resetSound').addEventListener('click', () => {
+  custom = {};
+  startRemix();
+});
+
+// "Send from your phone" needs the app's own server. On a website, phones simply pick a file directly.
+if (!onThisPc) {
+  $('dropPhone').hidden = true;
+  $('dropComputer').textContent = '♫ Choose a song';
+}
+
+buildStyles();
+showSettings(STYLES.club.defaults());
+requestAnimationFrame(frame);

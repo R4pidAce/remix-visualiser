@@ -1,0 +1,9 @@
+# Puts the app online with Cloudflare: `npx wrangler deploy`. Only the files in web/ are published.
+name = "remix-visualiser"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory = "./web"
+
+# To use your own domain, remove the # from the next line and put the domain in.
+# routes = [{ pattern = "example.com", custom_domain = true }]

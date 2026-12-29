@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send a song</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; box-sizing: border-box; text-align: center; font: 17px/1.5 system-ui, sans-serif; color: #f1edff; background: #090614; }
+    h1 { margin: 0; font-size: 1.4rem; letter-spacing: 0.12em; }
+    label { display: block; width: 100%; max-width: 340px; padding: 22px; box-sizing: border-box; border-radius: 16px; font-weight: 700; font-size: 1.15rem; background: linear-gradient(120deg, #6a3df0, #c2288f); }
+    input { display: none; }
+    progress { width: 100%; max-width: 340px; height: 12px; accent-color: #ff3ea5; }
+    p { margin: 0; color: #9d93c4; }
+  </style>
+</head>
+<body>
+  <h1>SEND A SONG</h1>
+  <p>Pick a song on this phone to remix it on your computer.</p>
+  <label>♫ Choose a song<input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac"></label>
+  <progress id="progress" max="1" value="0" hidden></progress>
+  <p id="status" role="status"></p>
+  <script>
+    const file = document.getElementById('file');
+    const bar = document.getElementById('progress');
+    const status = document.getElementById('status');
+    file.addEventListener('change', () => {
+      const song = file.files[0];
+      if (!song) return;
+      file.disabled = true;
+      bar.hidden = false;
+      bar.value = 0;
+      status.textContent = 'Sending ' + song.name + '…';
+      const key = new URLSearchParams(location.search).get('k');
+      const request = new XMLHttpRequest();
+      request.open('POST', '/upload?k=' + encodeURIComponent(key) + '&name=' + encodeURIComponent(song.name));
+      request.upload.onprogress = (e) => { if (e.lengthComputable) bar.value = e.loaded / e.total; };
+      request.onload = () => {
+        if (request.status === 200) {
+          status.textContent = 'Sent! Look at your computer.';
+        } else {
+          status.textContent = request.status === 413 ? 'That file is too big.' : 'This code has expired. Scan the new one.';
+          file.disabled = false;
+        }
+      };
+      request.onerror = () => {
+        status.textContent = 'Could not reach your computer. Show a new code and scan again.';
+        file.disabled = false;
+      };
+      request.send(song);
+    });
+  </script>
+</body>
+</html>

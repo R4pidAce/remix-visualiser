@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { analyze } from '../web/js/engine/analyze.js';
+import { remix } from '../web/js/engine/remix.js';
+import { timeStretch } from '../web/js/engine/stretch.js';
+import { STYLES } from '../web/js/engine/styles.js';
+import { makeSong } from './song.js';
+
+const RATE = 44100;
+// Settings that leave the song's own sound untouched.
+const PLAIN = { speed: 1, drums: 0, bass: 0, reverb: 0, pump: 0, muffle: 0, crackle: false };
+
+const nearest = (list, time) => list.reduce((best, v) => Math.min(best, Math.abs(v - time)), Infinity);
+
+// How alike two signals are, from -1 to 1.
+function likeness(a, b, from, to) {
+  let ab = 0, aa = 0, bb = 0;
+  for (let i = from; i < to; i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
+  return ab / Math.sqrt(aa * bb + 1e-12);
+}
+
+test('finds the tempo, beats and downbeat of a song', () => {
+  for (const [bpm, lead] of [[75, 0.2], [92, 0.3], [124, 0.55], [150, 0.1]]) {
+    const info = analyze(makeSong({ bpm, bars: 16, lead }).channels, RATE);
+    const beat = 60 / bpm;
+    assert.ok(Math.abs(info.bpm - bpm) < bpm * 0.004, `tempo ${info.bpm} for ${bpm}`);
+    for (let k = 0; k < 60; k++) assert.ok(nearest(info.beats, lead + k * beat) < 0.04, `beat ${k} at ${bpm}`);
+    const fromBar = (((info.beats[info.downbeat] - lead) % (4 * beat)) + 4 * beat) % (4 * beat);
+    assert.ok(Math.min(fromBar, 4 * beat - fromBar) < 0.04, `downbeat ${info.beats[info.downbeat]} for ${lead}`);
+  }
+});
+
+test('follows a song whose tempo drifts', () => {
+  const song = makeSong({ bpm: 116, endBpm: 124, bars: 32, lead: 0.2 });
+  const info = analyze(song.channels, RATE);
+  const off = song.beats.filter((t) => nearest(info.beats, t) > 0.04);
+  assert.equal(off.length, 0, `${off.length} of ${song.beats.length} beats missed`);
+});
+
+test('time-stretching changes length but not pitch', () => {
+  const tone = new Float32Array(RATE * 2).map((_, i) => Math.sin((2 * Math.PI * 440 * i) / RATE) * 0.5);
+  const [out] = timeStretch([tone], 1.25);
+  assert.equal(out.length, Math.floor(tone.length / 1.25));
+  let crossings = 0;
+  for (let i = 1; i < out.length; i++) if (out[i - 1] < 0 && out[i] >= 0) crossings++;
+  assert.ok(Math.abs(crossings / (out.length / RATE) - 440) < 4);
+});
+
+test('a speed change keeps every hit single and on time', () => {
+  const song = makeSong({ bpm: 100, bars: 16, lead: 0.25 });
+  // A sharp click on each beat makes the hits easy to find again afterwards.
+  for (const t of song.beats) {
+    const at = Math.round(t * RATE);
+    for (const x of song.channels) for (let i = 0; i < 60; i++) x[at + i] += i % 2 ? -1.5 : 1.5;
+  }
+  const hits = analyze(song.channels, RATE).hits.map((t) => Math.round(t * RATE));
+  for (const speed of [0.7, 0.8, 0.92, 1.1, 1.25, 1.4]) {
+    const [out] = timeStretch(song.channels, speed, hits);
+    const found = [];
+    for (let i = 2; i < out.length; i++) {
+      const sharp = Math.abs(out[i] - 2 * out[i - 1] + out[i - 2]) > 3;
+      if (sharp && (!found.length || i - found.at(-1) > RATE * 0.02)) found.push(i);
+    }
+    assert.equal(found.length, song.beats.length, `hits heard at speed ${speed}`);
+    found.forEach((at, k) => {
+      const late = (at / RATE - song.beats[k] / speed) * 1000;
+      assert.ok(Math.abs(late) < 6, `beat ${k} is ${late.toFixed(1)} ms off at speed ${speed}`);
+    });
+  }
+});
+
+test('reads the song’s own tempo, and puts kicks where its drums hit', () => {
+  // Kicks on beat 1 and halfway through beat 3 only.
+  const song = makeSong({ bpm: 104, bars: 24, lead: 0.3, kickBeats: [0, 2.5] });
+  const out = remix(song);
+  assert.ok(Math.abs(out.originalBpm - 104) < 0.5, `tempo ${out.originalBpm}`);
+  assert.equal(out.followed, true);
+  assert.equal(out.settings.speed, 1);
+  assert.ok(Math.abs(out.bpm - out.originalBpm) < 1e-9);
+  const near = (list, t) => nearest(list, t) < 0.03;
+  const stray = out.kickTimes.filter((t) => !near(song.kicks, t));
+  const missed = song.kicks.filter((t) => !near(out.kickTimes, t));
+  assert.ok(out.kickTimes.length > 30, `${out.kickTimes.length} kicks added`);
+  assert.ok(stray.length <= 2, `${stray.length} added kicks where the song has none`);
+  assert.ok(missed.length <= 3, `${missed.length} of the song's kicks not followed`);
+});
+
+test('a quick song without steady drums gets an even, half-time beat', () => {
+  const song = makeSong({ bpm: 146, bars: 32, lead: 0.2, kickBeats: [] });
+  const out = remix(song, 'club');
+  // Counting it at 73 or at 146 are both fair; either way the kicks should land every other beat of 146.
+  assert.ok([73, 146].some((bpm) => Math.abs(out.originalBpm - bpm) < 1), `tempo ${out.originalBpm}`);
+  assert.equal(out.followed, false);
+  const gaps = out.kickTimes.slice(1).map((t, i) => t - out.kickTimes[i]);
+  const even = gaps.filter((g) => Math.abs(g - 120 / 146) < 0.04).length;
+  assert.ok(even > gaps.length * 0.95, `${even} of ${gaps.length} kicks evenly half-time`);
+  assert.equal(remix(song, 'club', { drumSpeed: 'double' }).drumSpeed, 'double');
+});
+
+test('the song plays through once in its original order', () => {
+  const song = makeSong({ bpm: 118, bars: 32 });
+  const out = remix(song, 'club', PLAIN);
+  const input = song.channels[0];
+  assert.ok(Math.abs(out.duration - input.length / RATE) < 0.2);
+  // Every five-second stretch is still the same music at the same moment.
+  for (let from = 0; from + RATE * 5 < input.length - RATE; from += RATE * 5) {
+    assert.ok(likeness(input, out.channels[0], from, from + RATE * 5) > 0.97, `changed at ${from / RATE}s`);
+  }
+});
+
+test('every style keeps the whole song and never clips', () => {
+  const song = makeSong({ bpm: 118, bars: 32 });
+  const length = song.channels[0].length / RATE;
+  for (const id of Object.keys(STYLES)) {
+    const out = remix(song, id);
+    assert.equal(out.style, id);
+    let peak = 0;
+    let bad = 0;
+    for (const x of out.channels) {
+      for (const v of x) {
+        if (!Number.isFinite(v)) bad++;
+        peak = Math.max(peak, Math.abs(v));
+      }
+    }
+    assert.equal(bad, 0);
+    assert.ok(peak > 0.3 && peak <= 0.9, `${id} peak ${peak}`);
+    const tail = out.duration - length / out.settings.speed;
+    assert.ok(tail > -0.1 && tail < 2.1, `${id} is ${out.duration}s`);
+  }
+});
+
+test('chosen settings replace the style’s own, and very short audio is refused', () => {
+  const out = remix(makeSong({ bpm: 124, bars: 16 }), 'auto', { speed: 1.2, reverb: 0 });
+  assert.equal(out.style, 'club');
+  assert.equal(out.settings.speed, 1.2);
+  assert.equal(out.settings.reverb, 0);
+  assert.ok(Math.abs(out.bpm - 148.8) < 1);  assert.throws(() => remix({ channels: [new Float32Array(RATE)], sampleRate: RATE }), /too short/);
+});
