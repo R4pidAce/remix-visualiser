@@ -15,6 +15,7 @@
     <p>Upload a song. Get a remix. Download it. Everything happens on your device.</p>
   </header>
 
+  <div class="layout">
   <main>
     <section class="stage" id="stage">
       <canvas id="screen" width="1920" height="1080" aria-label="Audio visualiser"></canvas>
@@ -94,6 +95,14 @@
       </div>
     </section>
   </main>
+
+  <aside class="panel playlist" aria-labelledby="playlistTitle">
+    <h2 id="playlistTitle">Your playlist</h2>
+    <label class="auto"><input type="checkbox" id="autoNext" checked> Play the next song automatically</label>
+    <ol id="songs"></ol>
+    <p class="info" id="noSongs">Songs you remix appear here. They're saved in this browser, so they're still here next time.</p>
+  </aside>
+  </div>
 
   <footer>© 2026 Craig Dun. All rights reserved. · Only share remixes of music you have the rights to.</footer>
 

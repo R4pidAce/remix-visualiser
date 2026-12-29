@@ -1,5 +1,6 @@
 import { STYLES } from './engine/styles.js';
 import { exportMp3, exportMp4 } from './export.js';
+import { listSongs, removeSong, saveSong } from './library.js';
 import { qrSvg, receiveFromPhone } from './phone-upload.js';
 import { Player } from './player.js';
 import { Visualizer } from './visualizer.js';
@@ -13,6 +14,12 @@ const screen = $('screen').getContext('2d', { alpha: false });
 const visual = new Visualizer();
 const player = new Player(() => {
   updatePlayButton();
+  // Playlist: carry on with the next song, unless a download is still being made.
+  const at = playlist.findIndex((entry) => entry.id === song?.id);
+  if ($('autoNext').checked && !exporting && at >= 0 && playlist[at + 1]) {
+    playEntry(playlist[at + 1]);
+    return;
+  }
   for (const id of ['mp3', 'mp4']) {
     $(id).classList.remove('ready');
     void $(id).offsetWidth;
@@ -21,8 +28,10 @@ const player = new Player(() => {
   $('info').textContent = 'Your remix has finished. Download it below as MP3 or MP4, or try another style.';
 });
 
-let song = null; // decoded upload: { name, channels, sampleRate }
+let song = null; // decoded upload: { id, file, name, channels, sampleRate }
 let track = null; // finished remix
+let playlist = []; // saved songs, oldest first
+let currentId = null;
 let worker = null;
 let wanted = 'auto';
 let custom = {}; // sound settings the user has changed from the style's own
@@ -57,7 +66,7 @@ function enable(ready) {
 function reset() {
   worker?.terminate();
   worker = null;
-  exporting?.abort();
+  // A download already being made carries on; it has its own copy of that remix.
   player.unload();
   track = null;
   visual.setTrack(null);
@@ -76,11 +85,14 @@ function cleanTitle(fileName) {
   return cleaned || name;
 }
 
-async function load(file) {
+/** Loads a new file, or (with `saved`) a playlist entry, which brings back its style and settings. */
+async function load(file, saved = null) {
   if (!file) return;
   const mine = ++loads;
   showError('');
   song = null;
+  currentId = saved?.id ?? `${file.name}|${file.size}`;
+  markCurrent();
   reset();
   $('drop').hidden = true;
   busy('Reading your song', 0.02);
@@ -95,8 +107,9 @@ async function load(file) {
     if (mine !== loads) return;
     if (audio.duration > MAX_MINUTES * 60) throw new Error(`Please choose a song shorter than ${MAX_MINUTES} minutes.`);
     const channels = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, ch) => audio.getChannelData(ch).slice());
-    song = { name: cleanTitle(file.name), channels, sampleRate: audio.sampleRate };
-    custom = {};
+    song = { id: currentId, file, name: cleanTitle(file.name), channels, sampleRate: audio.sampleRate };
+    if (saved) selectStyle(saved.style);
+    custom = { ...saved?.custom };
     startRemix();
   } catch (err) {
     if (mine !== loads) return;
@@ -158,6 +171,7 @@ function finish(result) {
   enable(true);
   if (resume) player.play();
   updatePlayButton();
+  remember();
   // If the phone wouldn't start the sound by itself, wait paused so that tapping ▶ starts it.
   if (resume) {
     setTimeout(() => {
@@ -202,6 +216,78 @@ function readSettings() {
   }));
 }
 
+function selectStyle(id) {
+  wanted = id;
+  for (const button of $('styles').children) button.setAttribute('aria-pressed', String(button.dataset.style === id));
+}
+
+// Saves the finished remix to the playlist, or updates its entry after a change of style or settings.
+async function remember() {
+  const existing = playlist.find((entry) => entry.id === song.id);
+  const entry = {
+    id: song.id,
+    name: song.name,
+    fileName: song.file.name,
+    file: song.file,
+    style: wanted,
+    custom: { ...custom },
+    styleName: track.styleName,
+    bpm: Math.round(track.bpm),
+    duration: track.duration,
+    added: existing?.added ?? Date.now(),
+  };
+  try {
+    await saveSong(entry);
+    await showPlaylist();
+  } catch {
+    showError('This song could not be saved to your playlist. The browser may be blocking storage, or it is full.');
+  }
+}
+
+async function showPlaylist() {
+  playlist = await listSongs();
+  $('songs').replaceChildren(...playlist.map((entry) => {
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'song';
+    play.dataset.id = entry.id;
+    play.title = entry.name;
+    const name = document.createElement('b');
+    name.textContent = entry.name;
+    const details = document.createElement('span');
+    details.textContent = `${entry.styleName} · ${entry.bpm} BPM · ${clock(entry.duration)}`;
+    play.append(name, details);
+    play.addEventListener('click', () => playEntry(entry));
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove';
+    remove.textContent = '✕';
+    remove.setAttribute('aria-label', `Remove ${entry.name} from the playlist`);
+    remove.addEventListener('click', async () => {
+      await removeSong(entry.id);
+      await showPlaylist();
+    });
+
+    const item = document.createElement('li');
+    item.append(play, remove);
+    return item;
+  }));
+  $('noSongs').hidden = playlist.length > 0;
+  markCurrent();
+}
+
+function markCurrent() {
+  for (const button of $('songs').querySelectorAll('.song')) {
+    button.setAttribute('aria-current', String(button.dataset.id === currentId));
+  }
+}
+
+function playEntry(entry) {
+  if (entry.id === song?.id && track) togglePlay();
+  else load(new File([entry.file], entry.fileName), entry);
+}
+
 function buildStyles() {
   const options = { auto: { name: 'Auto', blurb: 'Chooses the style that suits your song' }, ...STYLES };
   $('styles').replaceChildren(...Object.entries(options).map(([id, style]) => {
@@ -216,9 +302,8 @@ function buildStyles() {
     button.append(name, blurb);
     button.addEventListener('click', () => {
       if (id === wanted) return;
-      wanted = id;
+      selectStyle(id);
       custom = {};
-      for (const b of $('styles').children) b.setAttribute('aria-pressed', String(b === button));
       if (song) startRemix();
     });
     return button;
@@ -394,5 +479,8 @@ if (!onThisPc) {
 }
 
 buildStyles();
+$('autoNext').checked = localStorage.getItem('autoNext') !== 'false';
+$('autoNext').addEventListener('change', (e) => localStorage.setItem('autoNext', String(e.target.checked)));
+showPlaylist().catch(() => { $('noSongs').textContent = 'The playlist needs browser storage, which is turned off here.'; });
 showSettings(STYLES.club.defaults());
 requestAnimationFrame(frame);

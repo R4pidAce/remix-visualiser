@@ -48,6 +48,12 @@ Pick a style (**Auto**, Club Banger, Drum & Bass, Trap, Lo-fi Chill, Nightcore, 
 then fine-tune it with the **Choose how it sounds** sliders. Changes take a few seconds and playback
 carries on from the same spot.
 
+## Playlist
+
+Every song you remix is added to **Your playlist** on the right (below the player on phones), with its
+style and settings. Click a song to play it again; ✕ removes it. It is saved in that browser on that
+device only, so clearing browser data removes it.
+
 ## The visualiser
 
 A wormhole drawn on your graphics card: spiral clouds and star streaks pour into a glowing core ringed
