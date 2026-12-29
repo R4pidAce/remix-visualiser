@@ -13,6 +13,25 @@ export class Player {
     return !!this.source;
   }
 
+  // Whether the browser is actually letting sound out.
+  get audible() {
+    return this.context?.state === 'running';
+  }
+
+  // Phones only allow sound that starts from a tap, so call this from the user's taps and key presses.
+  unlock() {
+    // On iPhones, this lets the music play even when the silent switch is on.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    this.context ||= new AudioContext();
+    if (this.audible) return;
+    this.context.resume().catch(() => {});
+    // Some phones also need a sound to be started during the tap itself.
+    const silence = this.context.createBufferSource();
+    silence.buffer = this.context.createBuffer(1, 1, this.context.sampleRate);
+    silence.connect(this.context.destination);
+    silence.start();
+  }
+
   get time() {
     if (!this.source) return this.offset;
     return Math.min(this.buffer.duration, Math.max(this.offset, this.offset + this.context.currentTime - this.startedAt));

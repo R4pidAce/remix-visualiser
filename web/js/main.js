@@ -158,6 +158,15 @@ function finish(result) {
   enable(true);
   if (resume) player.play();
   updatePlayButton();
+  // If the phone wouldn't start the sound by itself, wait paused so that tapping ▶ starts it.
+  if (resume) {
+    setTimeout(() => {
+      if (!player.playing || player.audible) return;
+      player.pause();
+      updatePlayButton();
+      $('info').textContent += ' Tap ▶ to hear it.';
+    }, 500);
+  }
 }
 
 const controls = () => $('controls').querySelectorAll('[data-setting]');
@@ -247,9 +256,16 @@ async function download(kind) {
 }
 
 function togglePlay() {
-  if (player.playing) player.pause();
+  // "Playing" but silent means the phone blocked it: the tap should start the sound, not pause it.
+  if (player.playing && !player.audible) player.unlock();
+  else if (player.playing) player.pause();
   else player.play();
+  if (player.playing) $('info').textContent = $('info').textContent.replace(' Tap ▶ to hear it.', '');
   updatePlayButton();
+}
+
+for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
+  window.addEventListener(type, () => player.unlock(), { capture: true });
 }
 
 let frameTime = 16;
