@@ -56,6 +56,8 @@ device only, so clearing browser data removes it.
 
 ## The visualiser
 
+The page sits on an animated night sky (nebula, aurora and stars) that breathes with the music.
+
 A wormhole drawn on your graphics card: spiral clouds and star streaks pour into a glowing core ringed
 by the song's spectrum, with a shockwave on every beat. Colours run cool in calm parts and warm in loud
 ones. Use **⛶** (or double-click the picture) for full screen. MP4 downloads are Full HD, about

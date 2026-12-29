@@ -19,13 +19,16 @@ body {
   background: radial-gradient(1000px 500px at 50% -100px, #2a1457, transparent), var(--bg);
 }
 
-header { text-align: center; padding: 22px 16px 10px; }
+/* The animated sky; the body colour above shows if the graphics card can't draw it. */
+#backdrop { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; }
+
+header { text-align: center; padding: 22px 16px 10px; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9); }
 h1 { margin: 0; letter-spacing: 0.22em; font-size: 1.7rem; }
 h1 span { color: var(--pink); text-shadow: 0 0 18px var(--pink); }
-header p, footer { color: var(--muted); margin: 4px 0; }
+header p, footer { color: #c3bbe6; margin: 4px 0; }
 .layout { display: grid; grid-template-columns: minmax(0, 928px) 300px; justify-content: center; align-items: start; gap: 14px; padding: 0 16px; }
 main { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-footer { text-align: center; font-size: 0.8rem; padding: 18px; }
+footer { text-align: center; font-size: 0.8rem; padding: 18px; text-shadow: 0 1px 8px #000; }
 
 .playlist { position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; }
 .playlist .auto { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 0.85rem; color: var(--muted); }
@@ -124,7 +127,13 @@ button:disabled { opacity: 0.4; cursor: default; }
 .controls button { grid-column: 1 / -1; justify-self: start; }
 .controls:disabled { opacity: 0.45; }
 
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+.panel, .transport { background: rgba(17, 12, 38, 0.66); border: 1px solid rgba(150, 130, 255, 0.18); border-radius: 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.panel { padding: 14px 16px; }
+.transport { padding: 8px 12px; }
+/* Blurring behind the panels is skipped on phones, where it can make scrolling choppy. */
+@media (min-width: 900px) {
+  .panel, .transport { background: rgba(17, 12, 38, 0.52); backdrop-filter: blur(16px) saturate(130%); }
+}
 h2 { margin: 0 0 10px; font-size: 0.8rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
 
 .styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
@@ -143,6 +152,8 @@ h2 { margin: 0 0 10px; font-size: 0.8rem; letter-spacing: 0.2em; text-transform:
 .export .bar { flex: 1; width: auto; min-width: 140px; }
 
 @media (max-width: 560px) {
+  .transport { flex-wrap: wrap; justify-content: flex-end; }
+  .seek { flex: 1 1 140px; }
   h1 { font-size: 1.2rem; }
   .downloads, .controls { grid-template-columns: 1fr; }
   .transport { gap: 8px; }

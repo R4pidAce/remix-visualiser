@@ -121,14 +121,10 @@ void main() {
 
 export const AUDIO_WIDTH = 256;
 
-/** Draws the wormhole on its own WebGL canvas, or returns `null` if the browser can't. */
-export function createWormhole() {
-  const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
-  if (!gl) return null;
-
+/** Compiles the full-screen shader `fragment` and makes it current. Returns `null` if it won't build. */
+export function useShader(gl, fragment) {
   const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
@@ -136,10 +132,20 @@ export function createWormhole() {
   }
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.error('Visualiser shader:', gl.getAttachedShaders(program).map((s) => gl.getShaderInfoLog(s)).join('\n'));
+    console.error('Shader:', gl.getAttachedShaders(program).map((s) => gl.getShaderInfoLog(s)).join('\n'));
     return null;
   }
   gl.useProgram(program);
+  return program;
+}
+
+/** Draws the wormhole on its own WebGL canvas, or returns `null` if the browser can't. */
+export function createWormhole() {
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+  if (!gl) return null;
+  const program = useShader(gl, FRAGMENT);
+  if (!program) return null;
 
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);

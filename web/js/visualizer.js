@@ -116,6 +116,7 @@ export class Visualizer {
       ctx.fillRect(0, 0, w, h);
     }
     if (this.track) this.caption(ctx, t, values.uLoud);
+    return values;
   }
 
   caption(ctx, t, loud) {

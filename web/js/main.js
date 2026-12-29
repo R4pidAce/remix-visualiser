@@ -1,3 +1,4 @@
+import { createBackdrop } from './backdrop.js';
 import { STYLES } from './engine/styles.js';
 import { exportMp3, exportMp4 } from './export.js';
 import { listSongs, removeSong, saveSong } from './library.js';
@@ -12,6 +13,7 @@ const onThisPc = ['localhost', '127.0.0.1'].includes(location.hostname);
 
 const screen = $('screen').getContext('2d', { alpha: false });
 const visual = new Visualizer();
+const drawBackdrop = createBackdrop($('backdrop'));
 const player = new Player(() => {
   updatePlayButton();
   // Playlist: carry on with the next song, unless a download is still being made.
@@ -358,7 +360,9 @@ let lastFrame = performance.now();
 
 function frame() {
   const t = track ? player.time : performance.now() / 1000;
-  visual.draw(screen, t);
+  const levels = visual.draw(screen, t);
+  // While paused the sky settles down instead of holding the last beat.
+  drawBackdrop(track && !player.playing ? { ...levels, uBass: 0.15, uPunch: 0 } : levels);
   // On a slower graphics card, draw fewer pixels on screen to stay smooth (downloads are not affected).
   const now = performance.now();
   if (!document.hidden) frameTime = frameTime * 0.96 + Math.min(100, now - lastFrame) * 0.04;
