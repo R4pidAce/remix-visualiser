@@ -1,25 +1,13 @@
 // Puts it together: the song plays through once, in its original order, with the style's speed,
 // drums, bass and effects laid on top. Nothing is cut up, repeated or moved.
-import { analyze, mono } from './analyze.js';
-import { findChords } from './chords.js';
+import { analyze } from './analyze.js';
 import { Filter, master, reverb, sidechain } from './effects.js';
-import { removeDrums } from './hpss.js';
-import { playJazz } from './jazz.js';
 import { resample, timeStretch } from './stretch.js';
 import { STYLES, autoStyle } from './styles.js';
 import { bassNote, drumKit, mixIn, random } from './synth.js';
 
 const GAINS = { kick: 0.75, snare: 0.5, clap: 0.5, hat: 0.2, openHat: 0.2 };
 const PANS = { hat: 0.25, openHat: -0.25 };
-
-// Time of a (possibly fractional) beat number, given the time of every whole beat.
-function beatClock(beats) {
-  const last = beats.length - 1;
-  return (beat) => {
-    const i = Math.min(last - 1, Math.max(0, Math.floor(beat)));
-    return beats[i] + (beat - i) * (beats[i + 1] - beats[i]);
-  };
-}
 
 // Stereo copy with a steady loudness, so added drums sit at the same level on every song.
 function prepare(channels) {
@@ -102,18 +90,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const { speed } = settings;
 
   progress(0.35, 'Changing the speed');
-  let prepared = prepare(channels);
-  if (style.jazz) {
-    progress(0.2, 'Taking out the old drums');
-    prepared = removeDrums(prepared);
-  }
-  // Piano and jazz bass need to know the chords; they're read from the song before it is changed.
-  let harmony = null;
-  if (style.jazz || settings.piano > 0) {
-    progress(0.3, 'Finding the chords');
-    harmony = findChords(mono(prepared), sampleRate, info.bars, beatClock(info.beats));
-  }
-  progress(0.4, 'Changing the speed');
+  const prepared = prepare(channels);
   const source = settings.keepPitch
     ? timeStretch(prepared, speed, info.hits.map((t) => Math.round(t * sampleRate)))
     : resample(prepared, speed);
@@ -124,16 +101,15 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const music = stereo();
   const beatBus = stereo();
   source.forEach((x, ch) => music[ch].set(x.subarray(0, total)));
-  if (style.jazz) {
-    // Make room under the song for the upright bass, and let the band be heard.
-    new Filter(sampleRate).sweep(music, 'highpass', 140, 140, 0.7);
-    for (const x of music) for (let i = 0; i < total; i++) x[i] *= 0.72;
-  }
 
-  progress(0.65, style.jazz ? 'Bringing in the band' : 'Adding drums and bass');
+  progress(0.65, 'Adding drums and bass');
   const beats = info.beats.map((t) => t / speed);
+  const last = beats.length - 1;
   // Time of a (possibly fractional) beat number, following the song's own beats.
-  const timeOf = beatClock(beats);
+  const timeOf = (beat) => {
+    const i = Math.min(last - 1, Math.max(0, Math.floor(beat)));
+    return beats[i] + (beat - i) * (beats[i + 1] - beats[i]);
+  };
   const at = (beat) => Math.round(timeOf(beat) * sampleRate);
   const kit = drumKit(sampleRate);
   const rnd = random(info.bars.length + 1);
@@ -141,7 +117,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const kickTimes = [];
   const levels = intensity(info.bars);
   const kickBeats = songKicks(info);
-  const followed = !!style.follow && settings.followSong && steadyKicks(info.bars, kickBeats);
+  const followed = settings.followSong && steadyKicks(info.bars, kickBeats);
   // A quick song without clear drums usually feels half as fast as it counts.
   const drumSpeed = DRUM_SPEEDS[settings.drumSpeed] ? settings.drumSpeed : (!followed && info.bpm >= 135 ? 'half' : 'normal');
   const { factor, back } = DRUM_SPEEDS[drumSpeed];
@@ -154,19 +130,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
     return info.hits.some((t) => Math.abs(t - exact) < 0.06);
   };
 
-  // Notes are counted in semitones from the lowest C, kept between a low E and the D# above it.
-  const lowest = (note) => note + (note < 4 ? 12 : 0);
-  // Shifted along with the pitch of tape-style speed changes.
-  const bassFreq = (semitones) => 32.703 * 2 ** (semitones / 12) * pitch;
-  const band = (parts) => playJazz({
-    sampleRate, bars: info.bars, ...harmony, levels, timeOf, songLength, factor, pitch, room: music, dry: beatBus, ...parts,
-  });
-
-  // Jazz replaces the drum patterns and bass with its own band.
-  if (style.jazz) band({ drums: settings.drums, bass: settings.bass, piano: settings.piano });
-  else if (settings.piano > 0) band({ drums: 0, bass: 0, piano: settings.piano });
-
-  (style.jazz ? [] : info.bars).forEach((bar, k) => {
+  info.bars.forEach((bar, k) => {
     const level = levels[k];
     if (level === 'none') return;
     const hitAt = (beat, fn) => {
@@ -178,7 +142,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
       const offset = (((k * 4) % beats) + beats) % beats;
       for (let s = 0; s < pattern.length; s++) {
         if (pattern[s] !== 'x') continue;
-        const swing = style.swing && pattern.length === 16 && s % 4 === 2 ? style.swing / 4 / factor : 0;
+        const swing = style.swing && pattern.length === 16 && s % 4 === 2 ? style.swing / 4 : 0;
         for (let b = (s * beats) / pattern.length - offset; b < 4; b += beats) {
           if (b >= 0) hitAt(bar.beat + b + swing, fn);
         }
@@ -209,8 +173,10 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
     // Bass only joins the louder parts, following each bar's note. It sits with the drums, outside the
     // pumping and reverb, so that every note starts cleanly on time.
     if (level === 'full' && settings.bass > 0 && bar.clear) {
+      // Two octaves below middle C, shifted along with the pitch of tape-style speed changes.
+      const freq = 32.703 * 2 ** (bar.note / 12) * pitch * (bar.note < 4 ? 2 : 1);
       const seconds = (style.bassLength / factor) * Math.max(0.2, timeOf(bar.beat + 4) - timeOf(bar.beat));
-      const note = bassNote(sampleRate, bassFreq(lowest(bar.note)), seconds, style.longBass);
+      const note = bassNote(sampleRate, freq, seconds, style.longBass);
       const addBass = (pos) => mixIn(beatBus, note, pos, 0.3 * settings.bass);
       if (followed) for (const beat of kicks) hitAt(beat, addBass);
       else play(style.bass, span, addBass);
@@ -269,7 +235,6 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
     kickTimes,
     followed,
     drumSpeed,
-    key: harmony?.key ?? null,
     sections,
     duration: total / sampleRate,
   };

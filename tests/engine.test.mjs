@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyze } from '../web/js/engine/analyze.js';
-import { findChords } from '../web/js/engine/chords.js';
-import { removeDrums } from '../web/js/engine/hpss.js';
 import { remix } from '../web/js/engine/remix.js';
 import { timeStretch } from '../web/js/engine/stretch.js';
 import { STYLES } from '../web/js/engine/styles.js';
@@ -97,42 +95,6 @@ test('a quick song without steady drums gets an even, half-time beat', () => {
   const even = gaps.filter((g) => Math.abs(g - 120 / 146) < 0.04).length;
   assert.ok(even > gaps.length * 0.95, `${even} of ${gaps.length} kicks evenly half-time`);
   assert.equal(remix(song, 'club', { drumSpeed: 'double' }).drumSpeed, 'double');
-});
-
-test('jazz takes out the drums and plays chords that fit the song’s key', () => {
-  // C, Am, F, G on held tones, with a noisy drum hit on every beat.
-  const x = new Float32Array(RATE * 32);
-  const progression = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]];
-  let seed = 3;
-  for (let i = 0; i < x.length; i++) {
-    const t = i / RATE;
-    for (const m of progression[Math.floor(t / 2) % 4]) x[i] += 0.12 * Math.sin(2 * Math.PI * 440 * 2 ** ((m - 69) / 12) * t);
-    seed = (seed * 16807) % 2147483647;
-    x[i] += (seed / 1073741823 - 1) * Math.exp(-(t % 0.5) * 60) * 0.6;
-  }
-  const info = analyze([x], RATE);
-  const timeOf = (beat) => {
-    const i = Math.min(info.beats.length - 2, Math.max(0, Math.floor(beat)));
-    return info.beats[i] + (beat - i) * (info.beats[i + 1] - info.beats[i]);
-  };
-  const { key, chords } = findChords(x, RATE, info.bars, timeOf);
-  assert.deepEqual({ root: key.root, minor: key.minor }, { root: 0, minor: false });
-  assert.deepEqual(chords.slice(0, 4).map((c) => `${c.root}${c.minor ? 'm' : ''}`), ['0', '9m', '5', '7']);
-
-  const [clean] = removeDrums([x, x.slice()]);
-  // Loudness just after each hit compared with between hits.
-  const punch = (signal) => {
-    let hit = 0;
-    let between = 0;
-    for (let t = 1; t < 30; t += 0.5) {
-      for (let i = 0; i < 480; i++) {
-        hit += signal[Math.round(t * RATE) + i] ** 2;
-        between += signal[Math.round((t + 0.25) * RATE) + i] ** 2;
-      }
-    }
-    return Math.sqrt(hit / between);
-  };
-  assert.ok(punch(clean) < 1.25 && punch(x) > 1.6, `drum hits ${punch(x).toFixed(2)} became ${punch(clean).toFixed(2)}`);
 });
 
 test('the song plays through once in its original order', () => {

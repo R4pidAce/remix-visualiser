@@ -2,7 +2,7 @@
 
 // `drums` and `bass` are levels (1 = the style's normal volume); the other settings run from 0 to 1.
 const settings = (values) => ({
-  speed: 1, keepPitch: true, followSong: true, drumSpeed: 'auto', drums: 1, bass: 0.7, piano: 0, reverb: 0.1, pump: 0, muffle: 0, crackle: false, ...values,
+  speed: 1, keepPitch: true, followSong: true, drumSpeed: 'auto', drums: 1, bass: 0.7, reverb: 0.1, pump: 0, muffle: 0, crackle: false, ...values,
 });
 
 // With `followSong` on, kicks go where the song's own kicks are, `back` answers on beats 2 and 4 where the
@@ -69,13 +69,6 @@ export const STYLES = {
     follow: { back: 'snare', hat: 'hat', hats: EIGHTHS }, drums: BOOM_BAP, span: bar,
     drumGain: 0.7, bass: 'x.......x.......', bassLength: 0.35,
     defaults: () => settings({ speed: 0.82, keepPitch: false, drums: 0, bass: 0, reverb: 0.75, muffle: 0.35 }),
-  },
-  // Jazz is played by its own band (jazz.js): the song's drums are taken out and it gets a swinging
-  // trio that follows its chords. It has no `follow` or drum patterns.
-  jazz: {
-    name: 'Jazz', blurb: 'Brushes, walking bass and jazz piano chords',
-    span: bar, jazz: true,
-    defaults: () => settings({ followSong: false, bass: 1, piano: 1, reverb: 0.32, muffle: 0.12, crackle: true }),
   },
 };
 

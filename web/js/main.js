@@ -165,13 +165,10 @@ function finish(result) {
   const original = Math.round(track.originalBpm);
   const feel = original < 95 ? 'slow' : original < 125 ? 'medium' : 'fast';
   const now = Math.round(track.bpm) === original ? 'the same speed' : `${Math.round(track.bpm)} BPM`;
-  const drums = track.settings.followSong && !track.followed && STYLES[track.style].follow
+  const drums = track.settings.followSong && !track.followed
     ? ` No steady drum beat found, so the drums play a ${track.drumSpeed === 'half' ? 'half-time' : 'steady'} beat in time with your song.`
     : '';
-  const key = track.key
-    ? ` The song is in ${['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'][track.key.root]} ${track.key.minor ? 'minor' : 'major'}, and the piano follows its chords.`
-    : '';
-  $('info').textContent = `Your song is ${feel}, about ${original} BPM. ${auto}${track.styleName} at ${now}, ${clock(track.duration)} long.${drums}${key}`;
+  $('info').textContent = `Your song is ${feel}, about ${original} BPM. ${auto}${track.styleName} at ${now}, ${clock(track.duration)} long.${drums}`;
   showSettings(track.settings);
   enable(true);
   if (resume) player.play();
@@ -222,8 +219,9 @@ function readSettings() {
 }
 
 function selectStyle(id) {
-  wanted = id;
-  for (const button of $('styles').children) button.setAttribute('aria-pressed', String(button.dataset.style === id));
+  // A saved song may use a style that no longer exists.
+  wanted = STYLES[id] ? id : 'auto';
+  for (const button of $('styles').children) button.setAttribute('aria-pressed', String(button.dataset.style === wanted));
 }
 
 // Saves the finished remix to the playlist, or updates its entry after a change of style or settings.
