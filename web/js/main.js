@@ -6,7 +6,7 @@ import { setupInstall } from './install.js';
 import { listSongs, removeSong, saveSong } from './library.js';
 import { qrSvg, receiveFromPhone } from './phone-upload.js';
 import { Player } from './player.js';
-import { makePoster } from './poster.js';
+import { openPoster, setupPoster } from './poster-window.js';
 import { Visualizer } from './visualizer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -111,20 +111,11 @@ function reset() {
   updatePlayButton();
 }
 
-let posterFile = null;
-
 async function showPoster() {
-  const current = track;
   $('poster').disabled = true;
   showError('');
   try {
-    const blob = await makePoster(current);
-    posterFile = new File([blob], `${current.title} (${current.styleName} poster).png`, { type: 'image/png' });
-    URL.revokeObjectURL($('posterImage').src);
-    $('posterImage').src = $('posterSave').href = URL.createObjectURL(blob);
-    $('posterSave').download = posterFile.name;
-    $('posterShare').hidden = !navigator.canShare?.({ files: [posterFile] });
-    $('posterDialog').showModal();
+    await openPoster(track, song);
   } catch (err) {
     showError(`The poster could not be made: ${err.message}`);
   }
@@ -521,14 +512,15 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     togglePlay();
   }
-  if (e.code === 'KeyB' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.target.closest('select, textarea')) hear(!hearingOriginal);
+  if (e.code === 'KeyB' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.target.closest('input[type="text"], select, textarea, dialog')) {
+    hear(!hearingOriginal);
+  }
 });
 $('mp3').addEventListener('click', () => download('mp3'));
 $('mp4').addEventListener('click', () => download('mp4'));
 $('cancel').addEventListener('click', () => exporting?.abort());
 $('poster').addEventListener('click', showPoster);
-// Closing the share sheet without sharing also rejects, which needs no message.
-$('posterShare').addEventListener('click', () => navigator.share({ files: [posterFile] }).catch(() => {}));
+setupPoster();
 for (const input of controls()) {
   input.addEventListener('input', () => input.type === 'range' && labelSlider(input));
   input.addEventListener('change', () => {

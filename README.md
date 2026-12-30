@@ -66,9 +66,15 @@ loudness so the comparison is fair.
 
 ## Song poster
 
-**Make poster** draws your remix as a picture (2400×3200 PNG) you can save, share or print. The song runs
-clockwise from 12 o'clock: loud parts reach further out and glow pink and gold, quiet parts stay close in
-blue, bass points inward and beats are marked round the edge.
+**Make poster** draws your remix as a picture (2400×3200 JPEG) you can save, share or print. The song runs
+clockwise from 12 o'clock: loud parts reach further out, quiet parts stay close and beats are marked round
+the edge.
+
+The song's **cover art** goes in the middle, lends the poster its colours and fills the background. It is
+looked up by name on Wikipedia and in the [Cover Art Archive](https://coverartarchive.org) (via
+MusicBrainz), or taken from the file, or you can use your own picture. Only the artist and song name are
+sent, and the lookup can be switched off. Cover art belongs to its owners, so keep those posters for your
+own use.
 
 ## Playlist
 

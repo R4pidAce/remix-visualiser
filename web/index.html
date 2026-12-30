@@ -122,6 +122,14 @@
   <dialog id="posterDialog" aria-labelledby="posterTitle">
     <h2 id="posterTitle">Your song poster</h2>
     <img id="posterImage" alt="Artwork drawn from your song">
+    <div class="covers" id="posterCovers" role="group" aria-label="Cover art"></div>
+    <p class="hint" id="posterStatus" role="status"></p>
+    <form class="search" id="posterSearch">
+      <input type="text" id="posterName" aria-label="Artist - Song" placeholder="Artist - Song">
+      <button>Search</button>
+    </form>
+    <label class="auto"><input type="checkbox" id="posterOnline"> Look up cover art online (only the song's name is sent, to Wikipedia and MusicBrainz)</label>
+    <label class="own">Use my own picture<input type="file" id="posterOwn" accept="image/*" hidden></label>
     <div class="choices">
       <a class="choice" id="posterSave">Save image</a>
       <button type="button" class="choice" id="posterShare" hidden>Share</button>
