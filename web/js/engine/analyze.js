@@ -36,6 +36,14 @@ function onsets(x, sampleRate) {
   const thump = new Float32Array(frames);
   const thumpBins = Math.ceil((150 * FRAME) / sampleRate);
   let bass = 0;
+  // A snare is a drum "body" and a burst of hiss at the same moment.
+  const snare = new Float32Array(frames);
+  const bodyFrom = Math.floor((170 * FRAME) / sampleRate);
+  const bodyTo = Math.ceil((400 * FRAME) / sampleRate);
+  const hissFrom = Math.floor((1500 * FRAME) / sampleRate);
+  const hissTo = Math.min(FRAME / 2, Math.ceil((9000 * FRAME) / sampleRate));
+  const hissBefore = new Float32Array(FRAME / 2);
+  let body = 0;
   for (let f = 0; f < frames; f++) {
     for (let i = 0; i < FRAME; i++) {
       re[i] = (x[f * HOP + i] || 0) * win[i];
@@ -48,6 +56,17 @@ function onsets(x, sampleRate) {
     force = Math.sqrt(force);
     thump[f] = Math.max(0, force - bass);
     bass = force;
+    let tone = 0;
+    for (let k = bodyFrom; k <= bodyTo; k++) tone += Math.hypot(re[k], im[k]);
+    let hiss = 0;
+    for (let k = hissFrom; k < hissTo; k++) {
+      // Gentle compression, so that the faint clicks of other instruments stay faint.
+      const loudness = Math.log10(1 + Math.hypot(re[k], im[k]));
+      hiss += Math.max(0, loudness - hissBefore[k]);
+      hissBefore[k] = loudness;
+    }
+    snare[f] = Math.sqrt(Math.max(0, tone - body) * (hiss / (hissTo - hissFrom)));
+    body = tone;
     for (let b = 0; b < BANDS; b++) {
       let power = 0;
       for (let k = edges[b]; k <= Math.max(edges[b], edges[b + 2] - 1); k++) power += re[k] * re[k] + im[k] * im[k];
@@ -58,7 +77,7 @@ function onsets(x, sampleRate) {
       if ((edges[b + 1] * sampleRate) / FRAME < 180) low[f] += rise;
     }
   }
-  return { all: sharpen(all), low: sharpen(low), thump: sharpen(thump) };
+  return { all: sharpen(all), low: sharpen(low), thump: sharpen(thump), snare: sharpen(snare) };
 }
 
 // Removes the slowly changing background so only the peaks remain.
@@ -213,12 +232,85 @@ function findHits(env, toTime, gap = 0.19, minShare = 0) {
   return chosen.sort((a, b) => a - b);
 }
 
+// Scales an envelope so that its strong peaks are 1.
+function levelled(env) {
+  const top = Float32Array.from(env).sort()[Math.floor(env.length * 0.98)] || 1;
+  return env.map((v) => Math.min(1, v / top));
+}
+
+/**
+ * Most records keep a strict tempo. For those, one fixed grid is far more reliable than following the
+ * beats one at a time, which can slip onto the off-beat for whole verses.
+ * Returns the grid in frames (`period` and `phase`), or `null` if the song's tempo wanders.
+ */
+function steadyGrid(pulse, snare, fps, bpm) {
+  // Allow a hit to be a frame early or late.
+  const soft = pulse.map((v, i) => Math.max(v, 0.7 * (pulse[i - 1] || 0), 0.7 * (pulse[i + 1] || 0)));
+  const mean = (env, period, phase, from, to) => {
+    let sum = 0;
+    let count = 0;
+    for (let p = phase + Math.ceil((from - phase) / period) * period; p < to; p += period) {
+      sum += at(env, p);
+      count++;
+    }
+    return count ? sum / count : 0;
+  };
+
+  let best = { score: 0, period: (fps * 60) / bpm, phase: 0 };
+  for (let step = -300; step <= 300; step++) {
+    const period = (fps * 60) / (bpm * (1 + step * 0.00005));
+    for (let phase = 0; phase < period; phase++) {
+      const score = mean(soft, period, phase, 0, soft.length);
+      if (score > best.score) best = { score, period, phase };
+    }
+  }
+
+  // Steady means every stretch of the song lines up with the same grid (on the beat or half-way between).
+  const { period, phase } = best;
+  const window = Math.round(fps * 16);
+  const half = period / 2;
+  let checked = 0;
+  let fitting = 0;
+  for (let from = 0; from + window / 2 < soft.length; from += window) {
+    let top = { score: 0, shift: 0 };
+    for (let shift = -Math.floor(half / 2); shift < half / 2; shift++) {
+      const score = mean(soft, half, phase + shift, from, from + window);
+      if (score > top.score) top = { score, shift };
+    }
+    if (top.score < best.score * 0.2) continue; // too quiet to judge
+    checked++;
+    if (Math.abs(top.shift) / fps < 0.04) fitting++;
+  }
+  if (!checked || fitting < checked * 0.8) return null;
+
+  // Which of the two is the beat? Bass lines and kicks are often syncopated, but a snare rarely sits in
+  // the gaps. So switch if the other choice has a clearly better snare on every other beat (2 and 4).
+  const current = backbeatOf(snare, period, phase);
+  const other = backbeatOf(snare, period, phase + half);
+  const swap = other.strength > current.strength * 1.1 && other.contrast > 1.15;
+  return { period, phase: swap ? (phase + half) % period : phase };
+}
+
+// How strongly, and how alternately, the snare hits every other beat of a grid.
+function backbeatOf(snare, period, start) {
+  const sums = [0, 0];
+  const counts = [0, 0];
+  for (let k = 0, p = start % period; p < snare.length; k++, p += period) {
+    let value = 0;
+    for (let i = Math.round(p) - 2; i <= Math.round(p) + 2; i++) value = Math.max(value, snare[i] || 0);
+    sums[k % 2] += value;
+    counts[k % 2]++;
+  }
+  const [a, b] = [sums[0] / (counts[0] || 1), sums[1] / (counts[1] || 1)];
+  return { strength: Math.max(a, b), contrast: Math.max(a, b) / (Math.min(a, b) || 1e-9) };
+}
+
 /** Reads the song: its own tempo, where its beats, bars and kicks are, and each bar's loudness and note. */
 export function analyze(channels, sampleRate) {
   const x = mono(channels);
   const fps = sampleRate / HOP;
   const duration = x.length / sampleRate;
-  const { all, low, thump } = onsets(x, sampleRate);
+  const { all, low, thump, snare } = onsets(x, sampleRate);
   // Kicks mark the beat more reliably than hats (which often play between beats), so bass counts extra.
   const level = (env) => env.reduce((s, v) => s + v, 0) / env.length || 1;
   const [a, l] = [level(all), level(low)];
@@ -250,6 +342,14 @@ export function analyze(channels, sampleRate) {
     }
   }
   if (!beats.length) beats.push(0);
+
+  const backbeat = levelled(snare);
+  const grid = steadyGrid(pulse, backbeat, fps, bpm);
+  if (grid) {
+    bpm = (fps * 60) / grid.period;
+    beats = [];
+    for (let p = grid.phase; toTime(p) < duration + 60 / bpm; p += grid.period) beats.push(toTime(p));
+  }
   // Extend the beats to cover the whole song, including any quiet start and end.
   const gap = (from, to) => (to > from ? (beats[to] - beats[from]) / (to - from) : 60 / bpm);
   const opening = gap(0, Math.min(8, beats.length - 1));
@@ -257,10 +357,16 @@ export function analyze(channels, sampleRate) {
   const closing = gap(Math.max(0, beats.length - 9), beats.length - 1);
   while (beats[beats.length - 1] < duration) beats.push(beats[beats.length - 1] + closing);
 
+  // Claps go on beats 2 and 4, so if the song's snare clearly favours every other beat, the bar starts
+  // one beat before those.
+  const snares = [0, 1].map((parity) => beats.reduce((sum, time, i) => sum + (i % 2 === parity ? strength(backbeat, time) : 0), 0));
+  const allowed = (d) => snares[d % 2] <= snares[1 - (d % 2)] * 1.25;
+
   // The downbeat is usually the beat of the four with the most bass and new content.
   let downbeat = 0;
   let bestScore = -1;
   for (let d = 0; d < 4; d++) {
+    if (!allowed(d)) continue;
     let s = 0;
     for (let i = d; i < beats.length; i += 4) s += strength(low, beats[i]) * 2 + strength(all, beats[i]);
     if (s > bestScore * 1.02) { bestScore = s; downbeat = d; }

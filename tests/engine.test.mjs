@@ -30,6 +30,29 @@ test('finds the tempo, beats and downbeat of a song', () => {
   }
 });
 
+test('the beat follows the snare even when the bass plays between the beats', () => {
+  const bpm = 115;
+  const beat = 60 / bpm;
+  const x = new Float32Array(Math.round(RATE * beat * 96));
+  let seed = 9;
+  const noise = () => ((seed = (seed * 16807) % 2147483647) / 1073741823) - 1;
+  const add = (time, seconds, fn) => {
+    const from = Math.round(time * RATE);
+    for (let i = 0; i < seconds * RATE && from + i < x.length; i++) x[from + i] += fn(i / RATE);
+  };
+  for (let k = 0; k < 95; k++) {
+    const time = 0.15 + k * beat;
+    // Loud bass between the beats, a quiet hat on them, and a snare on beats 2 and 4.
+    add(time + beat / 2, 0.22, (t) => Math.sin(2 * Math.PI * 65 * t) * Math.exp(-t * 12) * 0.8);
+    add(time, 0.03, (t) => noise() * Math.exp(-t * 200) * 0.1);
+    if (k % 2) add(time, 0.18, (t) => (noise() * 0.3 + Math.sin(2 * Math.PI * 220 * t) * 0.3) * Math.exp(-t * 25));
+  }
+  const info = analyze([x], RATE);
+  const stray = info.beats.filter((t) => t > 0.1 && t < 0.15 + 94 * beat && Math.abs((t - 0.15) / beat - Math.round((t - 0.15) / beat)) * beat > 0.03);
+  assert.equal(stray.length, 0, `${stray.length} of ${info.beats.length} beats are off the beat`);
+  assert.equal((Math.round((info.beats[info.downbeat] - 0.15) / beat) + 400) % 2, 0, 'claps would miss the snare');
+});
+
 test('follows a song whose tempo drifts', () => {
   const song = makeSong({ bpm: 116, endBpm: 124, bars: 32, lead: 0.2 });
   const info = analyze(song.channels, RATE);

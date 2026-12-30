@@ -166,7 +166,7 @@ function finish(result) {
   const feel = original < 95 ? 'slow' : original < 125 ? 'medium' : 'fast';
   const now = Math.round(track.bpm) === original ? 'the same speed' : `${Math.round(track.bpm)} BPM`;
   const drums = track.settings.followSong && !track.followed
-    ? ` No steady drum beat found, so the drums play a ${track.drumSpeed === 'half' ? 'half-time' : 'steady'} beat in time with your song.`
+    ? ` Its kick drum pattern isn't regular enough to copy, so the drums play a ${track.drumSpeed === 'half' ? 'half-time' : 'steady'} beat in time with your song.`
     : '';
   $('info').textContent = `Your song is ${feel}, about ${original} BPM. ${auto}${track.styleName} at ${now}, ${clock(track.duration)} long.${drums}`;
   showSettings(track.settings);

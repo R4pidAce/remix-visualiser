@@ -39,6 +39,10 @@ hit. Everything is built on that. Your song keeps its own speed (unless you pick
 changes it, such as Nightcore, or move the Speed slider) and always plays **once, from start to
 finish, in its original order**. Nothing is cut up, repeated or moved.
 
+Most records keep a strict tempo. For those the app locks one beat grid across the whole song, and
+uses the snare (usually on beats 2 and 4) to make sure it isn't half a beat out. Songs whose tempo
+wanders are followed beat by beat.
+
 On top it adds drums, bass, pumping, reverb and filtering. When the song has a steady drum rhythm,
 the added kicks and bass copy it. When it doesn't (piano or vocal songs), the app plays an even beat
 locked to the song's tempo, half-time for quick songs. Use **Drum speed** to make that beat slower or
