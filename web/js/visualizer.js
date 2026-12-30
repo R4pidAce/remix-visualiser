@@ -142,7 +142,7 @@ export class Visualizer {
     ctx.font = `600 ${14 * u}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle = `hsl(${hue} 100% 78%)`;
     ctx.letterSpacing = `${3 * u}px`;
-    ctx.fillText(`${styleName} remix · ${Math.round(bpm)} BPM`.toUpperCase(), 35 * u, 74 * u);
+    ctx.fillText(`${this.track.original ? 'Original' : `${styleName} remix`} · ${Math.round(bpm)} BPM`.toUpperCase(), 35 * u, 74 * u);
 
     const done = (w * Math.min(t, duration)) / duration;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';

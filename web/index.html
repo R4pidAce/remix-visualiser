@@ -53,6 +53,10 @@
         <input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="Position">
       </div>
       <span id="total">0:00</span>
+      <div class="compare" role="group" aria-label="Compare with the original">
+        <button type="button" id="hearOriginal" aria-pressed="false" title="Hear the original (B)" disabled>Original</button>
+        <button type="button" id="hearRemix" aria-pressed="true" title="Hear your remix (B)" disabled>Remix</button>
+      </div>
       <button type="button" class="change" id="full" aria-label="Full screen" title="Full screen">⛶</button>
       <button type="button" class="change" id="newSong">New song</button>
     </section>

@@ -58,6 +58,12 @@ On the website, **📲 Install app** adds it to your home screen or desktop (on 
 in Safari). No app store is needed, updates arrive by themselves, and it opens without internet.
 `web/sw.js` lists the files saved for offline use.
 
+## Before and after
+
+While a song is playing, switch between **Original** and **Remix** (or press **B**). It stays at the same
+moment of the song, even if the remix is faster or slower, and the original is matched to the remix's
+loudness so the comparison is fair.
+
 ## Playlist
 
 Every song you remix is added to **Your playlist** on the right (below the player on phones), with its

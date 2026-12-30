@@ -116,6 +116,11 @@ button:disabled { opacity: 0.4; cursor: default; }
 .seek { flex: 1; min-width: 0; }
 .seek input { width: 100%; accent-color: var(--pink); }
 .change { flex: none; }
+.compare { display: flex; flex: none; }
+.compare button { padding: 8px 12px; border-radius: 0; }
+.compare button:first-child { border-radius: 10px 0 0 10px; }
+.compare button:last-child { border-radius: 0 10px 10px 0; border-left: 0; }
+.compare button[aria-pressed="true"]:not(:disabled) { background: linear-gradient(120deg, #6a3df0, #c2288f); }
 
 .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .controls label span { display: flex; justify-content: space-between; }

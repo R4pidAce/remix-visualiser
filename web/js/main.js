@@ -1,4 +1,5 @@
 import { createBackdrop } from './backdrop.js';
+import { originalOf, samePlace } from './compare.js';
 import { STYLES } from './engine/styles.js';
 import { exportMp3, exportMp4 } from './export.js';
 import { setupInstall } from './install.js';
@@ -33,6 +34,8 @@ const player = new Player(() => {
 
 let song = null; // decoded upload: { id, file, name, channels, sampleRate }
 let track = null; // finished remix
+let originalTrack = null; // the untouched song, made the first time it is asked for
+let hearingOriginal = false;
 let playlist = []; // saved songs, oldest first
 let currentId = null;
 let worker = null;
@@ -61,9 +64,35 @@ function updatePlayButton() {
 }
 
 function enable(ready) {
-  $('play').disabled = $('seek').disabled = !ready;
+  $('play').disabled = $('seek').disabled = $('hearOriginal').disabled = $('hearRemix').disabled = !ready;
   $('mp3').disabled = $('mp4').disabled = !ready || !!exporting || !!worker;
   $('controls').disabled = !song;
+}
+
+// Whichever is being listened to: the remix, or the original for comparison.
+const heard = () => (hearingOriginal ? originalTrack : track);
+
+function markHeard() {
+  $('hearOriginal').setAttribute('aria-pressed', String(hearingOriginal));
+  $('hearRemix').setAttribute('aria-pressed', String(!hearingOriginal));
+}
+
+// Switches between the original and the remix without losing your place in the song.
+function hear(wantOriginal) {
+  if (!track || wantOriginal === hearingOriginal) return;
+  const speeds = [1, track.settings.speed]; // original, remix
+  const position = samePlace(player.time, speeds[hearingOriginal ? 0 : 1], speeds[wantOriginal ? 0 : 1]);
+  const resume = player.playing;
+  if (wantOriginal) originalTrack ||= originalOf(song, track);
+  hearingOriginal = wantOriginal;
+  const next = heard();
+  visual.setTrack(next);
+  player.load(next.channels, next.sampleRate);
+  player.seek(position);
+  if (resume) player.play();
+  $('total').textContent = clock(next.duration);
+  markHeard();
+  updatePlayButton();
 }
 
 function reset() {
@@ -71,7 +100,9 @@ function reset() {
   worker = null;
   // A download already being made carries on; it has its own copy of that remix.
   player.unload();
-  track = null;
+  track = originalTrack = null;
+  hearingOriginal = false;
+  markHeard();
   visual.setTrack(null);
   $('total').textContent = '0:00';
   enable(false);
@@ -155,9 +186,13 @@ function finish(result) {
   busy(null);
   const update = !!track;
   // The same moment of the song in the new version, allowing for a change of speed.
-  const position = update ? (player.time * track.settings.speed) / result.settings.speed : 0;
+  const position = update ? samePlace(player.time, hearingOriginal ? 1 : track.settings.speed, result.settings.speed) : 0;
   const resume = update ? player.playing : true;
   track = { ...result, title: song.name };
+  // A change to the sound is meant to be heard, so go back to the remix.
+  originalTrack = null;
+  hearingOriginal = false;
+  markHeard();
   visual.setTrack(track);
   player.load(track.channels, track.sampleRate);
   player.seek(position);
@@ -377,7 +412,7 @@ function frame() {
   }
   if (track) {
     $('now').textContent = clock(t);
-    if (document.activeElement !== $('seek') || player.playing) $('seek').value = (t / track.duration) * 1000;
+    if (document.activeElement !== $('seek') || player.playing) $('seek').value = (t / heard().duration) * 1000;
   } else {
     $('now').textContent = '0:00';
     $('seek').value = 0;
@@ -447,7 +482,9 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
   });
 }
 $('play').addEventListener('click', togglePlay);
-$('seek').addEventListener('input', (e) => track && player.seek((e.target.value / 1000) * track.duration));
+$('seek').addEventListener('input', (e) => track && player.seek((e.target.value / 1000) * heard().duration));
+$('hearOriginal').addEventListener('click', () => hear(true));
+$('hearRemix').addEventListener('click', () => hear(false));
 $('screen').addEventListener('click', () => track && togglePlay());
 const fullScreen = () => {
   if (document.fullscreenElement) document.exitFullscreen();
@@ -460,6 +497,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     togglePlay();
   }
+  if (e.code === 'KeyB' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.target.closest('select, textarea')) hear(!hearingOriginal);
 });
 $('mp3').addEventListener('click', () => download('mp3'));
 $('mp4').addEventListener('click', () => download('mp4'));

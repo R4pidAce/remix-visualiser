@@ -10,6 +10,7 @@ const FILES = [
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
   'js/backdrop.js',
+  'js/compare.js',
   'js/export.js',
   'js/install.js',
   'js/library.js',
