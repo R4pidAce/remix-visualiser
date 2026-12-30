@@ -52,6 +52,12 @@ Pick a style (**Auto**, Club Banger, Drum & Bass, Trap, Lo-fi Chill, Nightcore, 
 then fine-tune it with the **Choose how it sounds** sliders. Changes take a few seconds and playback
 carries on from the same spot.
 
+## Install it as an app
+
+On the website, **📲 Install app** adds it to your home screen or desktop (on iPhone it shows the steps
+in Safari). No app store is needed, updates arrive by themselves, and it opens without internet.
+`web/sw.js` lists the files saved for offline use.
+
 ## Playlist
 
 Every song you remix is added to **Your playlist** on the right (below the player on phones), with its

@@ -1,6 +1,7 @@
 import { createBackdrop } from './backdrop.js';
 import { STYLES } from './engine/styles.js';
 import { exportMp3, exportMp4 } from './export.js';
+import { setupInstall } from './install.js';
 import { listSongs, removeSong, saveSong } from './library.js';
 import { qrSvg, receiveFromPhone } from './phone-upload.js';
 import { Player } from './player.js';
@@ -484,6 +485,7 @@ if (!onThisPc) {
 }
 
 buildStyles();
+setupInstall({ button: $('install'), help: $('installHelp') });
 $('autoNext').checked = localStorage.getItem('autoNext') !== 'false';
 $('autoNext').addEventListener('change', (e) => localStorage.setItem('autoNext', String(e.target.checked)));
 showPlaylist().catch(() => { $('noSongs').textContent = 'The playlist needs browser storage, which is turned off here.'; });
