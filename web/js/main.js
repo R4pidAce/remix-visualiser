@@ -6,6 +6,7 @@ import { setupInstall } from './install.js';
 import { listSongs, removeSong, saveSong } from './library.js';
 import { qrSvg, receiveFromPhone } from './phone-upload.js';
 import { Player } from './player.js';
+import { makePoster } from './poster.js';
 import { Visualizer } from './visualizer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -66,6 +67,7 @@ function updatePlayButton() {
 function enable(ready) {
   $('play').disabled = $('seek').disabled = $('hearOriginal').disabled = $('hearRemix').disabled = !ready;
   $('mp3').disabled = $('mp4').disabled = !ready || !!exporting || !!worker;
+  $('poster').disabled = !ready || !!worker;
   $('controls').disabled = !song;
 }
 
@@ -109,12 +111,34 @@ function reset() {
   updatePlayButton();
 }
 
-// The file name without its ending or video-site clutter such as "(Official Video)" or ", Full HD".
+let posterFile = null;
+
+async function showPoster() {
+  const current = track;
+  $('poster').disabled = true;
+  showError('');
+  try {
+    const blob = await makePoster(current);
+    posterFile = new File([blob], `${current.title} (${current.styleName} poster).png`, { type: 'image/png' });
+    URL.revokeObjectURL($('posterImage').src);
+    $('posterImage').src = $('posterSave').href = URL.createObjectURL(blob);
+    $('posterSave').download = posterFile.name;
+    $('posterShare').hidden = !navigator.canShare?.({ files: [posterFile] });
+    $('posterDialog').showModal();
+  } catch (err) {
+    showError(`The poster could not be made: ${err.message}`);
+  }
+  $('poster').disabled = !track || !!worker;
+}
+
+// The file name without its ending or video-site clutter such as "(Official Video)", ", Full HD" or a video ID.
 function cleanTitle(fileName) {
   const name = fileName.replace(/\.[^.]+$/, '');
   const cleaned = name
     .replace(/\s*[([][^)\]]*\b(video|hd|4k|remaster\w*|official|upscaled|lyrics?|audio)\b[^)\]]*[)\]]/gi, '')
     .replace(/[,|]\s*(full\s+)?(hd|4k)\b.*$/i, '')
+    // An 11-character video ID in square brackets; ordinary words lack the digits or mid-word capitals.
+    .replace(/\s*\[(?=[\w-]{11}\])(?=[^\]]*(\d|[a-z][A-Z]))[\w-]{11}\]\s*$/, '')
     .trim();
   return cleaned || name;
 }
@@ -502,6 +526,9 @@ window.addEventListener('keydown', (e) => {
 $('mp3').addEventListener('click', () => download('mp3'));
 $('mp4').addEventListener('click', () => download('mp4'));
 $('cancel').addEventListener('click', () => exporting?.abort());
+$('poster').addEventListener('click', showPoster);
+// Closing the share sheet without sharing also rejects, which needs no message.
+$('posterShare').addEventListener('click', () => navigator.share({ files: [posterFile] }).catch(() => {}));
 for (const input of controls()) {
   input.addEventListener('input', () => input.type === 'range' && labelSlider(input));
   input.addEventListener('change', () => {

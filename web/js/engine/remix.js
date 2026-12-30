@@ -232,6 +232,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
     originalBpm: info.bpm,
     bpm,
     beats,
+    downbeat: info.downbeat,
     kickTimes,
     followed,
     drumSpeed,

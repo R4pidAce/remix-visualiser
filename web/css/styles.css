@@ -149,7 +149,10 @@ h2 { margin: 0 0 10px; font-size: 0.8rem; letter-spacing: 0.2em; text-transform:
 .styles button[aria-pressed="true"] { border-color: var(--pink); background: #35123a; box-shadow: 0 0 18px rgba(255, 62, 165, 0.3); }
 .info { margin: 10px 0 0; color: var(--muted); }
 
-.downloads { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.primary.warm { background: linear-gradient(120deg, #c2288f, #d9772a); }
+#posterImage { display: block; margin: 0 auto 6px; max-width: 100%; max-height: 60vh; border-radius: 10px; }
+a.choice { text-decoration: none; }
 .primary { display: flex; flex-direction: column; align-items: center; padding: 14px; border: 0; background: linear-gradient(120deg, #6a3df0, #c2288f); }
 .primary.alt { background: linear-gradient(120deg, #0d7fb8, #6a3df0); }
 .primary span { font-size: 0.75rem; opacity: 0.85; }

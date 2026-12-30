@@ -64,6 +64,12 @@ While a song is playing, switch between **Original** and **Remix** (or press **B
 moment of the song, even if the remix is faster or slower, and the original is matched to the remix's
 loudness so the comparison is fair.
 
+## Song poster
+
+**Make poster** draws your remix as a picture (2400×3200 PNG) you can save, share or print. The song runs
+clockwise from 12 o'clock: loud parts reach further out and glow pink and gold, quiet parts stay close in
+blue, bass points inward and beats are marked round the edge.
+
 ## Playlist
 
 Every song you remix is added to **Your playlist** on the right (below the player on phones), with its

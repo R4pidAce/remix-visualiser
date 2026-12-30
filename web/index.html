@@ -97,6 +97,7 @@
       <div class="downloads">
         <button id="mp3" class="primary" disabled><b>Download MP3</b><span>Audio only</span></button>
         <button id="mp4" class="primary alt" disabled><b>Download MP4</b><span>Video with the visualiser</span></button>
+        <button id="poster" class="primary warm" disabled><b>Make poster</b><span>Artwork from your song</span></button>
       </div>
       <div class="export" id="export" hidden>
         <b id="exportText"></b>
@@ -117,6 +118,16 @@
   <footer>© 2026 Craig Dun. All rights reserved. · Only share remixes of music you have the rights to.</footer>
 
   <input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" hidden>
+
+  <dialog id="posterDialog" aria-labelledby="posterTitle">
+    <h2 id="posterTitle">Your song poster</h2>
+    <img id="posterImage" alt="Artwork drawn from your song">
+    <div class="choices">
+      <a class="choice" id="posterSave">Save image</a>
+      <button type="button" class="choice" id="posterShare" hidden>Share</button>
+    </div>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
 
   <dialog id="installHelp" aria-labelledby="installTitle">
     <h2 id="installTitle">Install on your iPhone or iPad</h2>

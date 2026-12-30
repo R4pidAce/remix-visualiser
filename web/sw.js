@@ -17,6 +17,7 @@ const FILES = [
   'js/main.js',
   'js/phone-upload.js',
   'js/player.js',
+  'js/poster.js',
   'js/visualizer.js',
   'js/worker.js',
   'js/wormhole.js',
