@@ -90,10 +90,11 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const { speed } = settings;
 
   progress(0.35, 'Changing the speed');
-  const prepared = prepare(channels);
-  const source = settings.keepPitch
-    ? timeStretch(prepared, speed, info.hits.map((t) => Math.round(t * sampleRate)))
-    : resample(prepared, speed);
+  // One variable for the working copies, so each can be freed as soon as the next is made (phones are short of memory).
+  let source = prepare(channels);
+  source = settings.keepPitch
+    ? timeStretch(source, speed, info.hits.map((t) => Math.round(t * sampleRate)))
+    : resample(source, speed);
   const pitch = settings.keepPitch ? 1 : speed;
   const songLength = source[0].length;
   const total = songLength + Math.round(sampleRate * (settings.reverb > 0 ? 2 : 0.1));
@@ -101,6 +102,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const music = stereo();
   const beatBus = stereo();
   source.forEach((x, ch) => music[ch].set(x.subarray(0, total)));
+  source = null;
 
   progress(0.65, 'Adding drums and bass');
   const beats = info.beats.map((t) => t / speed);

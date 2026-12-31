@@ -40,6 +40,9 @@ let hearingOriginal = false;
 let playlist = []; // saved songs, oldest first
 let currentId = null;
 let worker = null;
+let making = ''; // the style and settings the running remix was asked for
+let pending = null; // the short wait before a changed remix is started
+let reading = Promise.resolve(); // the song being decoded
 let wanted = 'auto';
 let custom = {}; // sound settings the user has changed from the style's own
 let exporting = null;
@@ -98,6 +101,7 @@ function hear(wantOriginal) {
 }
 
 function reset() {
+  clearTimeout(pending);
   worker?.terminate();
   worker = null;
   // A download already being made carries on; it has its own copy of that remix.
@@ -134,6 +138,21 @@ function cleanTitle(fileName) {
   return cleaned || name;
 }
 
+// Songs are decoded one at a time, so that tapping through the playlist can't fill a phone's memory.
+function decodeInTurn(file, mine) {
+  const decoding = reading.then(async () => {
+    if (mine !== loads) return null;
+    const data = await file.arrayBuffer();
+    try {
+      return await new OfflineAudioContext(2, 1, RATE).decodeAudioData(data);
+    } catch {
+      throw new Error(`"${file.name}" could not be read. Please choose an MP3, WAV, M4A, FLAC or OGG file.`);
+    }
+  });
+  reading = decoding.catch(() => {});
+  return decoding;
+}
+
 /** Loads a new file, or (with `saved`) a playlist entry, which brings back its style and settings. */
 async function load(file, saved = null) {
   if (!file) return;
@@ -146,13 +165,7 @@ async function load(file, saved = null) {
   $('drop').hidden = true;
   busy('Reading your song', 0.02);
   try {
-    const data = await file.arrayBuffer();
-    let audio;
-    try {
-      audio = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(data);
-    } catch {
-      throw new Error(`"${file.name}" could not be read. Please choose an MP3, WAV, M4A, FLAC or OGG file.`);
-    }
+    const audio = await decodeInTurn(file, mine);
     if (mine !== loads) return;
     if (audio.duration > MAX_MINUTES * 60) throw new Error(`Please choose a song shorter than ${MAX_MINUTES} minutes.`);
     const channels = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, ch) => audio.getChannelData(ch).slice());
@@ -168,9 +181,21 @@ async function load(file, saved = null) {
   }
 }
 
+const asked = () => JSON.stringify([wanted, custom]);
+
+// Each remix needs hundreds of megabytes, and iPhones close the app if several pile up. So quick taps
+// are gathered into one, and a running remix finishes before the next one starts.
+function changeSound() {
+  showError('');
+  if (track) $('info').textContent = 'Updating the sound…';
+  if (worker) return;
+  clearTimeout(pending);
+  pending = setTimeout(startRemix, 300);
+}
+
 // Builds the remix. If this song is already remixed, the old version keeps playing until the new one is ready.
 function startRemix() {
-  worker?.terminate();
+  making = asked();
   showError('');
   $('drop').hidden = true;
   if (track) $('info').textContent = 'Updating the sound…';
@@ -180,6 +205,7 @@ function startRemix() {
   const fail = (message) => {
     worker.terminate();
     worker = null;
+    if (making !== asked()) return changeSound();
     busy(null);
     $('drop').hidden = !!track;
     enable(!!track);
@@ -198,11 +224,16 @@ function startRemix() {
 function finish(result) {
   worker.terminate();
   worker = null;
+  // The style or sound was changed while this was being made, so make what is wanted now instead.
+  if (making !== asked()) return changeSound();
   busy(null);
   const update = !!track;
   // The same moment of the song in the new version, allowing for a change of speed.
   const position = update ? samePlace(player.time, hearingOriginal ? 1 : track.settings.speed, result.settings.speed) : 0;
   const resume = update ? player.playing : true;
+  // Let go of the old version before setting up the new one, so a phone never holds both.
+  player.unload();
+  visual.setTrack(null);
   track = { ...result, title: song.name };
   // A change to the sound is meant to be heard, so go back to the remix.
   originalTrack = null;
@@ -358,7 +389,7 @@ function buildStyles() {
       if (id === wanted) return;
       selectStyle(id);
       custom = {};
-      if (song) startRemix();
+      if (song) changeSound();
     });
     return button;
   }));
@@ -526,12 +557,12 @@ for (const input of controls()) {
   input.addEventListener('change', () => {
     // Only what was touched replaces the style's settings.
     custom[input.dataset.setting] = readSettings()[input.dataset.setting];
-    startRemix();
+    changeSound();
   });
 }
 $('resetSound').addEventListener('click', () => {
   custom = {};
-  startRemix();
+  changeSound();
 });
 
 // "Send from your phone" needs the app's own server. On a website, phones simply pick a file directly.

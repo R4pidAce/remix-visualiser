@@ -1,6 +1,5 @@
 // Draws one frame for any moment of the track. Live playback and MP4 export share this code.
 import { fft, hann } from './engine/fft.js';
-import { mono } from './engine/analyze.js';
 import { AUDIO_WIDTH, createWormhole } from './wormhole.js';
 
 const SIZE = 2048;
@@ -18,18 +17,24 @@ export class Visualizer {
 
   /** @param {{channels: Float32Array[], sampleRate: number, bpm: number, beats: number[], sections: object[], duration: number, title: string, styleName: string}} track */
   setTrack(track) {
-    this.track = track && { ...track, mono: mono(track.channels) };
+    this.track = track;
   }
 
   dispose() {
     this.wormhole?.dispose();
   }
 
+  // Left and right averaged as they are read: a separate mono copy would take tens of megabytes.
+  sample(i) {
+    const [left, right = left] = this.track.channels;
+    return ((left[i] || 0) + (right[i] || 0)) / 2;
+  }
+
   spectrum(t) {
-    const { mono: x, sampleRate } = this.track;
+    const { sampleRate } = this.track;
     const start = Math.floor(t * sampleRate) - SIZE / 2;
     for (let i = 0; i < SIZE; i++) {
-      this.re[i] = (x[start + i] || 0) * this.window[i];
+      this.re[i] = this.sample(start + i) * this.window[i];
       this.im[i] = 0;
     }
     fft(this.re, this.im);
@@ -84,11 +89,10 @@ export class Visualizer {
     const before = this.spectrum(t - 0.1);
     const bands = now.map((v, i) => Math.max(v, earlier[i] * 0.84, before[i] * 0.68));
     const average = (from, to) => bands.slice(from, to).reduce((s, v) => s + v, 0) / (to - from);
-    const { mono: x, sampleRate } = this.track;
-    const from = Math.floor(t * sampleRate);
+    const from = Math.floor(t * this.track.sampleRate);
     for (let i = 0; i < AUDIO_WIDTH; i++) {
       this.audio[i] = 255 * bands[Math.floor((i * BANDS) / AUDIO_WIDTH)];
-      this.audio[AUDIO_WIDTH + i] = Math.max(0, Math.min(255, 128 + 127 * (x[from + i * 6] || 0)));
+      this.audio[AUDIO_WIDTH + i] = Math.max(0, Math.min(255, 128 + 127 * this.sample(from + i * 6)));
     }
     const bass = average(0, 14);
     const loud = this.loudness(t);
