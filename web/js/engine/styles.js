@@ -29,6 +29,25 @@ export const STYLES = {
     bass: OFFBEATS, bassLength: 0.11,
     defaults: () => settings({ pump: 0.5 }),
   },
+  hardstyle: {
+    name: 'Hardstyle', blurb: 'Distorted kicks and reverse bass',
+    follow: { back: 'clap', hat: 'openHat', hats: OFFBEATS }, span: bar,
+    drums: {
+      full: { kick: 'x...x...x...x...', clap: '....x.......x...', openHat: OFFBEATS },
+      light: { kick: 'x...x...x...x...', openHat: OFFBEATS },
+    },
+    // A distorted kick tuned to each bar's note, a swelling bass between kicks, and the song's own
+    // low end cut away to make room for them.
+    hard: true, lowCut: 130, bass: OFFBEATS,
+    // Songs are sped up towards 150 BPM. Very slow ones get two kicks to each of their beats instead.
+    defaults: (bpm = 115) => {
+      const double = bpm < 88;
+      const speed = Math.min(1.35, Math.max(1, 150 / (double ? bpm * 2 : bpm)));
+      return settings({
+        speed: Math.round(speed * 100) / 100, followSong: false, drumSpeed: double ? 'double' : 'normal', bass: 0.8, pump: 0.8,
+      });
+    },
+  },
   dnb: {
     name: 'Drum & Bass', blurb: 'Snappy snares and busy hats',
     follow: { back: 'snare', hat: 'hat', hats: 'x.xxx.xxx.xxx.xx' },

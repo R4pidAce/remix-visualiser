@@ -152,6 +152,19 @@ test('every style keeps the whole song and never clips', () => {
   }
 });
 
+test('hardstyle puts a kick on every beat at close to 150 BPM', () => {
+  for (const [bpm, expected, drumSpeed] of [[118, 150, 'normal'], [146, 150, 'normal'], [76, 152, 'double']]) {
+    const out = remix(makeSong({ bpm, bars: 24, lead: 0.2 }), 'hardstyle');
+    assert.equal(out.drumSpeed, drumSpeed);
+    const times = [...out.kickTimes].sort((a, b) => a - b);
+    const gaps = times.slice(1).map((t, i) => t - times[i]);
+    const even = gaps.filter((g) => Math.abs(g - 60 / expected) < 0.012).length;
+    assert.ok(even > gaps.length * 0.9, `${even} of ${gaps.length} kicks at ${expected} for a ${bpm} BPM song`);
+  }
+  // A song too slow to reach it without sounding silly is only sped up so far.
+  assert.equal(STYLES.hardstyle.defaults(92).speed, 1.35);
+});
+
 test('chosen settings replace the style’s own, and very short audio is refused', () => {
   const out = remix(makeSong({ bpm: 124, bars: 16 }), 'auto', { speed: 1.2, reverb: 0 });
   assert.equal(out.style, 'club');

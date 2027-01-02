@@ -68,6 +68,31 @@ export function bassNote(sampleRate, freq, seconds, long) {
   });
 }
 
+/** A hardstyle kick: a sharp punch that drops into a heavily distorted tail at the note's pitch. */
+export function hardKick(sampleRate, freq, seconds) {
+  const rnd = random(11);
+  let phase = 0;
+  return render(sampleRate, seconds, (t) => {
+    phase += (TAU * (freq + 260 * Math.exp(-t * 38))) / sampleRate;
+    const body = Math.tanh(Math.sin(phase) * (3 + 9 * Math.exp(-t * 4)));
+    // Driving it a second time, with a higher harmonic mixed in, adds the growl.
+    const growl = Math.tanh(body * 1.6 + Math.sin(phase * 3) * 0.7 * Math.exp(-t * 7));
+    const click = (rnd() * 2 - 1) * Math.exp(-t * 500) * 0.4;
+    const env = Math.min(1, t * 2000) * Math.min(1, (seconds - t) * 60) * (0.75 + 0.25 * Math.exp(-t * 6));
+    return growl * env + click;
+  });
+}
+
+/** The off-beat "reverse bass": a distorted note that swells up into the next kick. */
+export function reverseBass(sampleRate, freq, seconds) {
+  let phase = 0;
+  return render(sampleRate, seconds, (t) => {
+    phase += (TAU * freq) / sampleRate;
+    const tone = Math.tanh((Math.sin(phase) + 0.4 * Math.sin(phase * 2)) * 4);
+    return tone * (t / seconds) ** 1.6 * Math.min(1, (seconds - t) * 200);
+  });
+}
+
 /** Adds a sound into a stereo bus. `pan` runs from -1 (left) to 1 (right). */
 export function mixIn(bus, sound, at, gain, pan = 0) {
   const gl = gain * Math.min(1, 1 - pan);
