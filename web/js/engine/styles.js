@@ -39,7 +39,7 @@ export const STYLES = {
       const speed = Math.min(1.35, Math.max(1, 150 / (double ? bpm * 2 : bpm)));
       return settings({
         speed: Math.round(speed * 100) / 100, keepPitch: false, followSong: false, drumSpeed: double ? 'double' : 'normal',
-        bass: 0.7, lead: 0.8, pump: 0.7, reverb: 0.2,
+        bass: 0, pump: 0.3, reverb: 0.15,
       });
     },
   },

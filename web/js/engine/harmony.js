@@ -1,5 +1,5 @@
-// Reads the song's harmony: its key, a chord for each bar and the main note of each half beat, so
-// that added synths play in tune with it. Pitches are classes from 0 (C) to 11 (B).
+// Reads the song's harmony: its key, a chord for each bar and the shape of each bar's tune, so that
+// added synths play in tune with it and repeated parts can be found. Pitches are classes from 0 (C) to 11 (B).
 import { fft, hann } from './fft.js';
 
 // How strongly each step of the scale is felt in major and minor keys (Krumhansl and Kessler).
@@ -64,9 +64,10 @@ function findKey(chroma) {
  * @param {Float32Array} x the song in mono
  * @param {number[]} beats beat times in seconds
  * @param {{beat: number}[]} bars
- * @returns {{key: object, tuning: number, chords: number[][], melody: (number|null)[][]}}
+ * @returns {{key: object, tuning: number, chords: number[][], shapes: Float32Array[]}}
  *   `tuning` is how far (in semitones) the recording sits from concert pitch. Each bar has a chord
- *   (root first; without a third when major or minor can't be told) and eight half-beat notes.
+ *   (root first; without a third when major or minor can't be told) and the strength of the 12 notes
+ *   in each of its eight half beats.
  */
 export function readHarmony(x, sampleRate, beats, bars) {
   const sampleAt = (beat) => {
@@ -116,16 +117,16 @@ export function readHarmony(x, sampleRate, beats, bars) {
   });
 
   const quick = peakReader(x, sampleRate, 4096);
-  let previous = null;
-  const melody = bars.map((bar, k) => Array.from({ length: 8 }, (_, h) => {
-    const chroma = new Float32Array(12);
-    quick(sampleAt(bar.beat + h / 2), sampleAt(bar.beat + (h + 1) / 2), 250, 1200, (note, size) => { chroma[pitchClass(note)] += size; });
-    // Notes of the chord and key, and the note just played, get the benefit of the doubt.
-    const score = (n) => chroma[n] * (chords[k].includes(n) ? 1.35 : 1) * (scale.has(n) ? 1.2 : 1) * (n === previous ? 1.15 : 1);
-    let note = chords[k][0];
-    for (let n = 0; n < 12; n++) if (score(n) > score(note)) note = n;
-    previous = chroma[note] > 0.5 ? note : null;
-    return previous;
-  }));
-  return { key, tuning, chords, melody };
+  const shapes = bars.map((bar) => {
+    const shape = new Float32Array(8 * 12);
+    for (let h = 0; h < 8; h++) {
+      const chroma = shape.subarray(h * 12, (h + 1) * 12);
+      quick(sampleAt(bar.beat + h / 2), sampleAt(bar.beat + (h + 1) / 2), 250, 1200, (note, size) => { chroma[pitchClass(note)] += size; });
+      const mean = chroma.reduce((s, v) => s + v, 0) / 12;
+      const length = Math.hypot(...chroma.map((v) => v - mean)) || 1;
+      chroma.forEach((v, i) => { chroma[i] = (v - mean) / length; });
+    }
+    return shape;
+  });
+  return { key, tuning, chords, shapes };
 }

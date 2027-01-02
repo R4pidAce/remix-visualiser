@@ -86,16 +86,6 @@ export function euphoricKick(sampleRate, freq, seconds) {
   });
 }
 
-/** The off-beat "reverse bass": a distorted note that swells up into the next kick. */
-export function reverseBass(sampleRate, freq, seconds) {
-  let phase = 0;
-  return render(sampleRate, seconds, (t) => {
-    phase += (TAU * freq) / sampleRate;
-    const tone = Math.tanh((Math.sin(phase) + 0.4 * Math.sin(phase * 2)) * 4);
-    return tone * (t / seconds) ** 1.6 * Math.min(1, (seconds - t) * 200);
-  });
-}
-
 // Seven slightly out-of-tune sawtooth waves per note make the wide "supersaw" sound.
 const DETUNE = [-0.017, -0.011, -0.005, 0, 0.006, 0.012, 0.018];
 

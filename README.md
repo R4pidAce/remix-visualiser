@@ -52,11 +52,11 @@ Pick a style (**Auto**, Club Banger, Hardstyle, Drum & Bass, Trap, Lo-fi Chill, 
 then fine-tune it with the **Choose how it sounds** sliders. Changes take a few seconds and playback
 carries on from the same spot.
 
-**Hardstyle** is the festival / gym remix kind. The song is sped up and pitched up towards 150 BPM (by
-no more than 35%) and arranged into quiet breakdowns, build-ups with a snare roll and riser, and drops
-with a distorted kick on every beat and a synth lead. The app reads the song's key, chords and main
-notes so the synths play in tune, and the **Synth lead** slider turns them up or down. The song itself
-still plays straight through.
+**Hardstyle** keeps your song in front and builds around it. The song is sped up and pitched up towards
+150 BPM (by no more than 35%). The app looks for the chorus (the loud part that keeps coming back) and
+drops a kick on every beat there, after a short build-up with a snare roll and riser. **Added drums**
+sets how loud those are. **Synth chords** is off to start with; turn it up for soft chords that follow
+the song. The song itself still plays straight through.
 
 ## Install it as an app
 

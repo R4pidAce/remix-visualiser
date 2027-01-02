@@ -252,10 +252,10 @@ function finish(result) {
     : '';
   $('info').textContent = `Your song is ${feel}, about ${original} BPM. ${auto}${track.styleName} at ${now}, ${clock(track.duration)} long.${drums}`;
   showSettings(track.settings);
-  // Only some styles have a synth to turn up or down, and that one doesn't copy the song's drums.
+  // Only some styles have synths to turn up or down. Those have no added bass and don't copy the song's drums.
   const synth = !!STYLES[track.style].hard;
   $('leadControl').hidden = !synth;
-  $('controls').querySelector('[data-setting="followSong"]').closest('label').hidden = synth;
+  for (const name of ['followSong', 'bass']) $('controls').querySelector(`[data-setting="${name}"]`).closest('label').hidden = synth;
   enable(true);
   if (resume) player.play();
   updatePlayButton();

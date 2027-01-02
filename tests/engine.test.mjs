@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyze } from '../web/js/engine/analyze.js';
-import { arrange } from '../web/js/engine/hardstyle.js';
+import { arrange, findDrops } from '../web/js/engine/hardstyle.js';
 import { readHarmony } from '../web/js/engine/harmony.js';
 import { remix } from '../web/js/engine/remix.js';
 import { timeStretch } from '../web/js/engine/stretch.js';
@@ -170,13 +170,24 @@ test('hardstyle puts a kick on every beat of its drops at close to 150 BPM', () 
   assert.equal(STYLES.hardstyle.defaults(92).speed, 1.35);
 });
 
-test('hardstyle is arranged into breakdowns, build-ups and drops', () => {
-  const bars = Array.from({ length: 48 }, () => ({ energy: 1 }));
-  const plan = arrange(bars, bars.map(() => 'full'));
+test('hardstyle drops come in where the chorus does', () => {
+  // A stand-in for each bar's tune: every verse is new, and the loud chorus comes back unchanged.
+  const tune = (seed) => {
+    let state = seed;
+    return Float32Array.from({ length: 96 }, () => {
+      state = (state * 48271) % 2147483647;
+      return state / 2147483647 - 0.5;
+    });
+  };
+  const chorus = (k) => (k >= 13 && k < 21) || (k >= 37 && k < 45);
+  const bars = Array.from({ length: 56 }, (_, k) => ({ energy: chorus(k) ? 1 : 0.7 }));
+  const shapes = bars.map((_, k) => tune(chorus(k) ? (k >= 37 ? k - 24 : k) : 100 + k));
+  assert.deepEqual(findDrops(bars, shapes), [13, 37]);
+
+  const plan = arrange(bars, shapes, bars.map(() => 'full'));
   const part = (from, to) => [...new Set(plan.slice(from, to))].join();
-  // An even song still gets variety: a short intro, a build-up, two phrases of drop, then a break.
-  assert.deepEqual([part(0, 4), part(4, 8), part(8, 24), part(24, 28), part(28, 32), part(32, 40)],
-    ['break', 'build', 'drop', 'break', 'build', 'drop']);
+  assert.deepEqual([part(0, 9), part(9, 13), part(13, 21), part(21, 33), part(33, 37), part(37, 45), part(45, 56)],
+    ['break', 'build', 'drop', 'break', 'build', 'drop', 'break']);
 });
 
 test('reads the key and chords of a song, so that synths play in tune', () => {
@@ -191,9 +202,6 @@ test('reads the key and chords of a song, so that synths play in tune', () => {
   assert.deepEqual([harmony.key.tonic, harmony.key.mode], [0, 'major']);
   assert.deepEqual(harmony.chords.map((c) => c[0]), [0, 5, 7, 0]);
   assert.ok(Math.abs(harmony.tuning) < 0.05, `tuning ${harmony.tuning}`);
-  harmony.melody.forEach((notes, k) => {
-    for (const note of notes) assert.ok(chords[k].some((midi) => midi % 12 === note), `note ${note} in bar ${k}`);
-  });
 });
 
 test('chosen settings replace the style’s own, and very short audio is refused', () => {
