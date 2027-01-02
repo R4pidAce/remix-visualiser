@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyze } from '../web/js/engine/analyze.js';
+import { arrange } from '../web/js/engine/hardstyle.js';
+import { readHarmony } from '../web/js/engine/harmony.js';
 import { remix } from '../web/js/engine/remix.js';
 import { timeStretch } from '../web/js/engine/stretch.js';
 import { STYLES } from '../web/js/engine/styles.js';
@@ -152,17 +154,46 @@ test('every style keeps the whole song and never clips', () => {
   }
 });
 
-test('hardstyle puts a kick on every beat at close to 150 BPM', () => {
+test('hardstyle puts a kick on every beat of its drops at close to 150 BPM', () => {
   for (const [bpm, expected, drumSpeed] of [[118, 150, 'normal'], [146, 150, 'normal'], [76, 152, 'double']]) {
     const out = remix(makeSong({ bpm, bars: 24, lead: 0.2 }), 'hardstyle');
     assert.equal(out.drumSpeed, drumSpeed);
+    assert.equal(out.settings.keepPitch, false);
     const times = [...out.kickTimes].sort((a, b) => a - b);
-    const gaps = times.slice(1).map((t, i) => t - times[i]);
+    // The long gaps are the breakdowns.
+    const gaps = times.slice(1).map((t, i) => t - times[i]).filter((g) => g < 1);
     const even = gaps.filter((g) => Math.abs(g - 60 / expected) < 0.012).length;
-    assert.ok(even > gaps.length * 0.9, `${even} of ${gaps.length} kicks at ${expected} for a ${bpm} BPM song`);
+    assert.ok(gaps.length > 30 && even > gaps.length * 0.95, `${even} of ${gaps.length} kicks at ${expected} for a ${bpm} BPM song`);
+    assert.ok(out.sections.some((s) => s.loud) && !out.sections[0].loud, 'it should open with a breakdown, then drop');
   }
   // A song too slow to reach it without sounding silly is only sped up so far.
   assert.equal(STYLES.hardstyle.defaults(92).speed, 1.35);
+});
+
+test('hardstyle is arranged into breakdowns, build-ups and drops', () => {
+  const bars = Array.from({ length: 48 }, () => ({ energy: 1 }));
+  const plan = arrange(bars, bars.map(() => 'full'));
+  const part = (from, to) => [...new Set(plan.slice(from, to))].join();
+  // An even song still gets variety: a short intro, a build-up, two phrases of drop, then a break.
+  assert.deepEqual([part(0, 4), part(4, 8), part(8, 24), part(24, 28), part(28, 32), part(32, 40)],
+    ['break', 'build', 'drop', 'break', 'build', 'drop']);
+});
+
+test('reads the key and chords of a song, so that synths play in tune', () => {
+  // Bars of C, F, G and C chords, two beats to the second.
+  const chords = [[60, 64, 67], [65, 69, 72], [67, 71, 74], [60, 64, 67]];
+  const x = new Float32Array(RATE * 8);
+  for (let i = 0; i < x.length; i++) {
+    for (const midi of chords[Math.floor(i / (RATE * 2))]) x[i] += 0.2 * Math.sin((2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * i) / RATE);
+  }
+  const beats = Array.from({ length: 17 }, (_, i) => i * 0.5);
+  const harmony = readHarmony(x, RATE, beats, [0, 4, 8, 12].map((beat) => ({ beat })));
+  assert.deepEqual([harmony.key.tonic, harmony.key.mode], [0, 'major']);
+  assert.deepEqual(harmony.chords.map((c) => c[0]), [0, 5, 7, 0]);
+  assert.ok(Math.abs(harmony.tuning) < 0.05, `tuning ${harmony.tuning}`);
+  harmony.melody.forEach((notes, k) => {
+    for (const note of notes) assert.ok(chords[k].some((midi) => midi % 12 === note), `note ${note} in bar ${k}`);
+  });
 });
 
 test('chosen settings replace the style’s own, and very short audio is refused', () => {

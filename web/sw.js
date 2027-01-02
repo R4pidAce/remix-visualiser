@@ -26,6 +26,8 @@ const FILES = [
   'js/engine/analyze.js',
   'js/engine/effects.js',
   'js/engine/fft.js',
+  'js/engine/hardstyle.js',
+  'js/engine/harmony.js',
   'js/engine/remix.js',
   'js/engine/stretch.js',
   'js/engine/styles.js',

@@ -2,9 +2,10 @@
 // drums, bass and effects laid on top. Nothing is cut up, repeated or moved.
 import { analyze } from './analyze.js';
 import { Filter, master, reverb, sidechain } from './effects.js';
+import { hardstyle } from './hardstyle.js';
 import { resample, timeStretch } from './stretch.js';
 import { STYLES, autoStyle } from './styles.js';
-import { bassNote, drumKit, hardKick, mixIn, random, reverseBass } from './synth.js';
+import { bassNote, drumKit, mixIn, random } from './synth.js';
 
 const GAINS = { kick: 0.75, snare: 0.5, clap: 0.5, hat: 0.2, openHat: 0.2 };
 const PANS = { hat: 0.25, openHat: -0.25 };
@@ -124,17 +125,7 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   const drumSpeed = DRUM_SPEEDS[settings.drumSpeed] ? settings.drumSpeed : (!followed && info.bpm >= 135 ? 'half' : 'normal');
   const { factor, back } = DRUM_SPEEDS[drumSpeed];
   // How many of the song's beats one bar-long drum pattern covers.
-  const span = style.span(info.bpm * factor) / factor;
-  // Two octaves below middle C, shifted along with the pitch of tape-style speed changes.
-  const noteFrequency = (note) => 32.703 * 2 ** (note / 12) * pitch * (note < 4 ? 2 : 1);
-  // Hardstyle kicks are tuned; bars without a clear note keep the one before.
-  let tune = noteFrequency(info.bars.find((b) => b.clear)?.note ?? 9);
-  const made = new Map();
-  const tuned = (make, freq, seconds) => {
-    const key = `${make.name} ${freq.toFixed(1)} ${seconds.toFixed(2)}`;
-    if (!made.has(key)) made.set(key, make(sampleRate, freq, seconds));
-    return made.get(key);
-  };
+  const span = style.hard ? 4 : style.span(info.bpm * factor) / factor;
   const hasHit = (beat) => {
     const time = info.beats[Math.floor(beat)];
     if (time === undefined) return false;
@@ -142,7 +133,16 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
     return info.hits.some((t) => Math.abs(t - exact) < 0.06);
   };
 
-  info.bars.forEach((bar, k) => {
+  // Hardstyle has its own arrangement, with breakdowns and drops, instead of a pattern per bar.
+  const arranged = style.hard
+    ? hardstyle({ song: { channels, sampleRate }, info, levels, timeOf, factor, pitch, sampleRate, songLength, music, beatBus, kit, settings })
+    : null;
+  if (arranged) {
+    ducks.push(...arranged.ducks);
+    kickTimes.push(...arranged.kickTimes);
+  }
+
+  if (!arranged) info.bars.forEach((bar, k) => {
     const level = levels[k];
     if (level === 'none') return;
     const hitAt = (beat, fn) => {
@@ -160,16 +160,9 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
         }
       }
     };
-    // The length of one drum beat in this bar, in seconds.
-    const beatSeconds = Math.max(0.2, timeOf(bar.beat + 4) - timeOf(bar.beat)) / 4 / factor;
-    if (bar.clear) tune = noteFrequency(bar.note);
-    const reverse = style.hard && level === 'full' && settings.bass > 0;
     const drum = (name, pos) => {
       const gain = GAINS[name] * settings.drums * (style.drumGain ?? 1) * (0.92 + rnd() * 0.16);
-      if (name === 'kick' && style.hard) {
-        // The tail stops halfway through the beat when the reverse bass needs the other half.
-        mixIn(beatBus, tuned(hardKick, tune, beatSeconds * (reverse ? 0.52 : 0.9)), pos, gain * 0.55);
-      } else mixIn(beatBus, kit[name], pos, gain, PANS[name] || 0);
+      mixIn(beatBus, kit[name], pos, gain, PANS[name] || 0);
       if (name === 'kick') kickTimes.push(pos / sampleRate);
     };
     const kicks = kickBeats.filter((b) => b >= bar.beat && b < bar.beat + 4);
@@ -191,13 +184,11 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
 
     // Bass only joins the louder parts, following each bar's note. It sits with the drums, outside the
     // pumping and reverb, so that every note starts cleanly on time.
-    if (reverse) {
-      const note = tuned(reverseBass, tune, beatSeconds * 0.48);
-      // Always between the kicks, even when the kicks copy the song's own rhythm.
-      play(style.bass, span, (pos) => mixIn(beatBus, note, pos, 0.3 * settings.bass));
-    } else if (!style.hard && level === 'full' && settings.bass > 0 && bar.clear) {
+    if (level === 'full' && settings.bass > 0 && bar.clear) {
+      // Two octaves below middle C, shifted along with the pitch of tape-style speed changes.
+      const freq = 32.703 * 2 ** (bar.note / 12) * pitch * (bar.note < 4 ? 2 : 1);
       const seconds = (style.bassLength / factor) * Math.max(0.2, timeOf(bar.beat + 4) - timeOf(bar.beat));
-      const note = bassNote(sampleRate, noteFrequency(bar.note), seconds, style.longBass);
+      const note = bassNote(sampleRate, freq, seconds, style.longBass);
       const addBass = (pos) => mixIn(beatBus, note, pos, 0.3 * settings.bass);
       if (followed) for (const beat of kicks) hitAt(beat, addBass);
       else play(style.bass, span, addBass);
@@ -206,7 +197,6 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
 
   progress(0.8, 'Mixing');
   const bpm = info.bpm * speed;
-  if (style.lowCut) new Filter(sampleRate).sweep(music, 'highpass', style.lowCut, style.lowCut, 0.7);
   if (ducks.length) sidechain(music, ducks, sampleRate, Math.min(0.32, 36 / bpm));
   if (settings.reverb > 0) {
     const send = new Float32Array(total);
@@ -236,9 +226,10 @@ export function remix({ channels, sampleRate }, styleId = 'auto', custom = {}, p
   for (const x of music) for (let i = 0; i < fadeOut; i++) x[total - 1 - i] *= i / fadeOut;
 
   // Loud and calm stretches, used to colour the visualiser.
-  const sections = [{ loud: levels[0] === 'full', start: 0 }];
+  const isLoud = (k) => (arranged ? arranged.plan[k] === 'drop' : levels[k] === 'full');
+  const sections = [{ loud: isLoud(0), start: 0 }];
   info.bars.forEach((bar, k) => {
-    const loud = levels[k] === 'full';
+    const loud = isLoud(k);
     const current = sections[sections.length - 1];
     if (loud !== current.loud) sections.push({ loud, start: timeOf(bar.beat) });
   });

@@ -2,7 +2,7 @@
 
 // `drums` and `bass` are levels (1 = the style's normal volume); the other settings run from 0 to 1.
 const settings = (values) => ({
-  speed: 1, keepPitch: true, followSong: true, drumSpeed: 'auto', drums: 1, bass: 0.7, reverb: 0.1, pump: 0, muffle: 0, crackle: false, ...values,
+  speed: 1, keepPitch: true, followSong: true, drumSpeed: 'auto', drums: 1, bass: 0.7, lead: 0, reverb: 0.1, pump: 0, muffle: 0, crackle: false, ...values,
 });
 
 // With `followSong` on, kicks go where the song's own kicks are, `back` answers on beats 2 and 4 where the
@@ -30,21 +30,16 @@ export const STYLES = {
     defaults: () => settings({ pump: 0.5 }),
   },
   hardstyle: {
-    name: 'Hardstyle', blurb: 'Distorted kicks and reverse bass',
-    follow: { back: 'clap', hat: 'openHat', hats: OFFBEATS }, span: bar,
-    drums: {
-      full: { kick: 'x...x...x...x...', clap: '....x.......x...', openHat: OFFBEATS },
-      light: { kick: 'x...x...x...x...', openHat: OFFBEATS },
-    },
-    // A distorted kick tuned to each bar's note, a swelling bass between kicks, and the song's own
-    // low end cut away to make room for them.
-    hard: true, lowCut: 130, bass: OFFBEATS,
-    // Songs are sped up towards 150 BPM. Very slow ones get two kicks to each of their beats instead.
+    name: 'Hardstyle', blurb: 'Breakdowns, build-ups and big drops',
+    // Arranged by engine/hardstyle.js rather than from drum patterns.
+    hard: true,
+    // Sped up and pitched up towards 150 BPM. Very slow songs get two kicks to each of their beats instead.
     defaults: (bpm = 115) => {
       const double = bpm < 88;
       const speed = Math.min(1.35, Math.max(1, 150 / (double ? bpm * 2 : bpm)));
       return settings({
-        speed: Math.round(speed * 100) / 100, followSong: false, drumSpeed: double ? 'double' : 'normal', bass: 0.8, pump: 0.8,
+        speed: Math.round(speed * 100) / 100, keepPitch: false, followSong: false, drumSpeed: double ? 'double' : 'normal',
+        bass: 0.7, lead: 0.8, pump: 0.7, reverb: 0.2,
       });
     },
   },

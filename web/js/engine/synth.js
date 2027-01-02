@@ -68,18 +68,21 @@ export function bassNote(sampleRate, freq, seconds, long) {
   });
 }
 
-/** A hardstyle kick: a sharp punch that drops into a heavily distorted tail at the note's pitch. */
-export function hardKick(sampleRate, freq, seconds) {
+/** A hardstyle kick: a sharp "tok" that drops into a long, distorted tail at the note's pitch. */
+export function euphoricKick(sampleRate, freq, seconds) {
   const rnd = random(11);
   let phase = 0;
+  let soft = 0;
   return render(sampleRate, seconds, (t) => {
-    phase += (TAU * (freq + 260 * Math.exp(-t * 38))) / sampleRate;
-    const body = Math.tanh(Math.sin(phase) * (3 + 9 * Math.exp(-t * 4)));
-    // Driving it a second time, with a higher harmonic mixed in, adds the growl.
-    const growl = Math.tanh(body * 1.6 + Math.sin(phase * 3) * 0.7 * Math.exp(-t * 7));
-    const click = (rnd() * 2 - 1) * Math.exp(-t * 500) * 0.4;
-    const env = Math.min(1, t * 2000) * Math.min(1, (seconds - t) * 60) * (0.75 + 0.25 * Math.exp(-t * 6));
-    return growl * env + click;
+    phase += (TAU * (freq + 180 * Math.exp(-t * 28) + 800 * Math.exp(-t * 200))) / sampleRate;
+    const body = Math.tanh(Math.sin(phase) * 5 + 0.6 * Math.sin(phase * 2) * Math.exp(-t * 3));
+    // Driving it a second time with a higher harmonic gives the "bark".
+    const bark = Math.tanh(body * 1.8 + 0.35 * Math.sin(phase * 3));
+    // Duller as it rings on.
+    soft += (0.2 + 0.6 * Math.exp(-t * 9)) * (bark - soft);
+    const tok = (rnd() * 2 - 1) * Math.exp(-t * 420) * 0.5;
+    const env = Math.min(1, t * 3000) * Math.min(1, (seconds - t) * 40) * (0.8 + 0.2 * Math.exp(-t * 7));
+    return soft * env + tok;
   });
 }
 
@@ -91,6 +94,79 @@ export function reverseBass(sampleRate, freq, seconds) {
     const tone = Math.tanh((Math.sin(phase) + 0.4 * Math.sin(phase * 2)) * 4);
     return tone * (t / seconds) ** 1.6 * Math.min(1, (seconds - t) * 200);
   });
+}
+
+// Seven slightly out-of-tune sawtooth waves per note make the wide "supersaw" sound.
+const DETUNE = [-0.017, -0.011, -0.005, 0, 0.006, 0.012, 0.018];
+
+/** A stereo chord (or note) of supersaws, as [left, right]. */
+export function supersaw(sampleRate, freqs, seconds, attack = 0.005) {
+  const length = Math.ceil(seconds * sampleRate);
+  const out = [new Float32Array(length), new Float32Array(length)];
+  const rnd = random(5);
+  for (const freq of freqs) {
+    DETUNE.forEach((detune, voice) => {
+      const step = (freq * (1 + detune)) / sampleRate;
+      let p = rnd();
+      const near = out[voice % 2];
+      const far = out[1 - (voice % 2)];
+      for (let i = 0; i < length; i++) {
+        let v = 2 * p - 1;
+        // Rounds off the jump in the wave, which would otherwise sound harsh.
+        if (p < step) { const x = p / step; v -= x + x - x * x - 1; }
+        else if (p > 1 - step) { const x = (p - 1) / step; v -= x * x + x + x + 1; }
+        near[i] += v;
+        far[i] += v * 0.35;
+        p += step;
+        if (p >= 1) p -= 1;
+      }
+    });
+  }
+  const level = 1 / (freqs.length * 4);
+  for (const x of out) {
+    for (let i = 0; i < length; i++) {
+      x[i] *= level * Math.min(1, i / (attack * sampleRate)) * Math.min(1, (length - i) / (0.03 * sampleRate));
+    }
+  }
+  return out;
+}
+
+/** Rising noise and a climbing tone that wind up the tension before a drop. */
+export function riser(sampleRate, seconds) {
+  const rnd = random(23);
+  let last = 0;
+  let phase = 0;
+  const make = (t) => {
+    const k = t / seconds;
+    const noise = rnd() * 2 - 1;
+    const hiss = noise - last * (0.3 + 0.68 * k);
+    last = noise;
+    phase += (TAU * 220 * 4 ** k) / sampleRate;
+    return (hiss * 0.5 + Math.sin(phase) * 0.25) * k * k;
+  };
+  const left = render(sampleRate, seconds, make);
+  return [left, left];
+}
+
+/** A crash cymbal for the first beat of a drop. */
+export function crash(sampleRate) {
+  const rnd = random(31);
+  let last = 0;
+  return render(sampleRate, 1.6, (t) => {
+    const noise = rnd() * 2 - 1;
+    const bright = (noise - last * 0.8) * 0.5;
+    last = noise;
+    return bright * Math.exp(-t * 2.6);
+  });
+}
+
+/** Adds a stereo sound into a stereo bus. */
+export function mixStereo(bus, sound, at, gain) {
+  for (let ch = 0; ch < 2; ch++) {
+    const from = sound[ch];
+    const to = bus[ch];
+    for (let i = Math.max(0, -at); i < from.length && at + i < to.length; i++) to[at + i] += from[i] * gain;
+  }
 }
 
 /** Adds a sound into a stereo bus. `pan` runs from -1 (left) to 1 (right). */
